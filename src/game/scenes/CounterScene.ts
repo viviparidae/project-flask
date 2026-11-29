@@ -15,6 +15,14 @@ import {
   getInitialPostDeliveryNodeId,
   initialDialogueState,
 } from '../../lib/dialogueEngine'
+import {
+  MATERIAL_OPTIONS,
+  OPERATION_OPTIONS,
+  buildStepPlayerParams,
+  getLiquidColorForMistakes,
+  type MaterialId,
+  type OperationId,
+} from '../../lib/counterAlchemy'
 
 // ────────────────────────────────────────
 // カウンター画面のフェーズ
@@ -58,6 +66,9 @@ export class CounterScene extends Phaser.Scene {
   private attempt: RecipeAttempt = createEmptyAttempt()
   private treatmentResult!: TreatmentResult
   private isTyping = false
+  private selectedMaterial: MaterialId | null = null
+  private selectedOperation: OperationId | null = null
+  private isExecutingStep = false
 
   // UI 参照
   private bgGraphics!: Phaser.GameObjects.Graphics
@@ -75,6 +86,9 @@ export class CounterScene extends Phaser.Scene {
   private vesselContainer!: Phaser.GameObjects.Container
   private liquidGraphics!: Phaser.GameObjects.Graphics
   private stepTitleText!: Phaser.GameObjects.Text
+  private selectionSummaryText!: Phaser.GameObjects.Text
+  private materialButtons = new Map<MaterialId, { draw: (selected: boolean, hover: boolean) => void }>()
+  private operationButtons = new Map<OperationId, { draw: (selected: boolean, hover: boolean) => void }>()
   private executeButton!: Phaser.GameObjects.Container
   private resetButton!: Phaser.GameObjects.Container
   private bubbles: { x: number; y: number; r: number; speed: number; alpha: number }[] = []
@@ -92,6 +106,9 @@ export class CounterScene extends Phaser.Scene {
     this.attempt = createEmptyAttempt()
     this.postDeliveryNodes = {}
     this.currentOutcomeGrade = ''
+    this.selectedMaterial = null
+    this.selectedOperation = null
+    this.isExecutingStep = false
   }
 
   create() {
@@ -418,8 +435,8 @@ export class CounterScene extends Phaser.Scene {
     this.reactorPanel.add(headerText)
 
     // 現在の手順表示
-    const stepAreaY = 60
-    const stepAreaH = 80
+    const stepAreaY = 52
+    const stepAreaH = 56
     const stepBg = this.add.graphics()
     stepBg.fillStyle(0x151028, 0.9)
     stepBg.fillRoundedRect(16, stepAreaY, panelW - 32, stepAreaH, 10)
@@ -427,8 +444,8 @@ export class CounterScene extends Phaser.Scene {
     stepBg.strokeRoundedRect(16, stepAreaY, panelW - 32, stepAreaH, 10)
     this.reactorPanel.add(stepBg)
 
-    this.stepTitleText = this.add.text(panelW / 2, stepAreaY + 20, '', {
-      fontSize: '18px',
+    this.stepTitleText = this.add.text(panelW / 2, stepAreaY + stepAreaH / 2, '', {
+      fontSize: '17px',
       color: '#6effff',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
@@ -437,11 +454,62 @@ export class CounterScene extends Phaser.Scene {
     }).setOrigin(0.5)
     this.reactorPanel.add(this.stepTitleText)
 
-    // フラスコ / シェイカー
+    // 材料・操作選択エリア（左右に配置、中央にフラスコ）
+    const choiceTopY = stepAreaY + stepAreaH + 14
+    const colW = 260
+    const rowH = 38
+    const rowGap = 6
+
+    this.materialButtons.clear()
+    this.operationButtons.clear()
+
+    const matTitle = this.add.text(20, choiceTopY, 'MATERIAL', {
+      fontSize: '12px',
+      color: '#ff6ec7',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+      letterSpacing: 1,
+    })
+    this.reactorPanel.add(matTitle)
+
+    MATERIAL_OPTIONS.forEach((opt, idx) => {
+      const btnY = choiceTopY + 20 + idx * (rowH + rowGap)
+      const { container, draw } = this.createChoiceButton(20, btnY, colW, rowH, opt.label, 0xff6ec7, () => {
+        if (this.isExecutingStep || this.attempt.currentStepIndex >= this.recipe.steps.length) return
+        this.selectedMaterial = opt.id
+        this.refreshChoiceButtons()
+        this.updateActionButton()
+      })
+      this.reactorPanel.add(container)
+      this.materialButtons.set(opt.id, { draw })
+    })
+
+    const opTitle = this.add.text(panelW - 20 - colW, choiceTopY, 'OPERATION', {
+      fontSize: '12px',
+      color: '#6effff',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+      letterSpacing: 1,
+    })
+    this.reactorPanel.add(opTitle)
+
+    OPERATION_OPTIONS.forEach((opt, idx) => {
+      const btnY = choiceTopY + 20 + idx * (rowH + rowGap)
+      const { container, draw } = this.createChoiceButton(panelW - 20 - colW, btnY, colW, rowH, opt.label, 0x6effff, () => {
+        if (this.isExecutingStep || this.attempt.currentStepIndex >= this.recipe.steps.length) return
+        this.selectedOperation = opt.id
+        this.refreshChoiceButtons()
+        this.updateActionButton()
+      })
+      this.reactorPanel.add(container)
+      this.operationButtons.set(opt.id, { draw })
+    })
+
+    // フラスコ / シェイカー（中央）
     const vesselW = 110
-    const vesselH = 180
+    const vesselH = 170
     const centerX = panelW / 2
-    const centerY = stepAreaY + stepAreaH + vesselH / 2 + 30
+    const centerY = choiceTopY + 112
 
     this.vesselContainer = this.add.container(centerX, centerY)
     this.reactorPanel.add(this.vesselContainer)
@@ -471,13 +539,83 @@ export class CounterScene extends Phaser.Scene {
     this.liquidGraphics = this.add.graphics()
     this.vesselContainer.add(this.liquidGraphics)
 
+    // 選択中サマリー（中央フラスコ下）
+    this.selectionSummaryText = this.add.text(centerX, centerY + vesselH / 2 + 22, '', {
+      fontSize: '12px',
+      color: '#cbd5e1',
+      fontFamily: 'system-ui, sans-serif',
+      align: 'center',
+      lineSpacing: 6,
+      wordWrap: { width: 260 },
+    }).setOrigin(0.5, 0)
+    this.reactorPanel.add(this.selectionSummaryText)
+
     // 下部アクションボタン
-    const btnY = panelH - 70
-    this.resetButton = this.createActionButton(16, btnY, 130, 44, 'RESET', '#641b1b', () => this.resetTreatment())
+    const btnY = panelH - 60
+    this.resetButton = this.createActionButton(20, btnY, 130, 44, 'RESET', '#641b1b', () => this.resetTreatment())
     this.reactorPanel.add(this.resetButton)
 
-    this.executeButton = this.createActionButton(panelW - 16 - 260, btnY, 260, 44, 'EXECUTE STEP', '#059669', () => this.executeNextStep())
+    this.executeButton = this.createActionButton(panelW - 20 - 260, btnY, 260, 44, 'EXECUTE STEP', '#059669', () => this.executeNextStep())
     this.reactorPanel.add(this.executeButton)
+  }
+
+  private createChoiceButton(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    label: string,
+    accentColor: number,
+    onClick: () => void,
+  ): { container: Phaser.GameObjects.Container; draw: (selected: boolean, hover: boolean) => void } {
+    const container = this.add.container(x, y)
+    const bg = this.add.graphics()
+    let isSelected = false
+
+    const draw = (selected: boolean, hover: boolean) => {
+      isSelected = selected
+      bg.clear()
+      bg.fillStyle(selected ? 0x261a45 : 0x151028, hover ? 0.98 : 0.9)
+      bg.fillRoundedRect(0, 0, w, h, 8)
+      bg.lineStyle(
+        selected ? 2 : 1,
+        selected ? accentColor : hover ? 0x94a3b8 : 0x3a2d4a,
+        selected ? 0.95 : 0.7,
+      )
+      bg.strokeRoundedRect(0, 0, w, h, 8)
+    }
+    draw(false, false)
+    container.add(bg)
+
+    const text = this.add.text(12, h / 2, label, {
+      fontSize: '13px',
+      color: '#e2e8f0',
+      fontFamily: 'system-ui, sans-serif',
+    }).setOrigin(0, 0.5)
+    container.add(text)
+
+    container.setSize(w, h)
+    const hit = new Phaser.Geom.Rectangle(w / 2, h / 2, w, h)
+    container.setInteractive(hit, Phaser.Geom.Rectangle.Contains)
+      .on('pointerdown', () => {
+        onClick()
+      })
+      .on('pointerover', () => draw(isSelected, true))
+      .on('pointerout', () => draw(isSelected, false))
+
+    return { container, draw }
+  }
+
+  private refreshChoiceButtons() {
+    this.materialButtons.forEach((btn, id) => {
+      btn.draw(this.selectedMaterial === id, false)
+    })
+    this.operationButtons.forEach((btn, id) => {
+      btn.draw(this.selectedOperation === id, false)
+    })
+    const matLabel = MATERIAL_OPTIONS.find((m) => m.id === this.selectedMaterial)?.label ?? '未選択'
+    const opLabel = OPERATION_OPTIONS.find((o) => o.id === this.selectedOperation)?.label ?? '未選択'
+    this.selectionSummaryText.setText(`材料: ${matLabel}\n操作: ${opLabel}`)
   }
 
   private createActionButton(x: number, y: number, w: number, h: number, label: string, colorHex: string, onClick: () => void): Phaser.GameObjects.Container {
@@ -691,32 +829,49 @@ export class CounterScene extends Phaser.Scene {
   // 調合実行
   // ────────────────────────────────────────
   private executeNextStep() {
+    if (this.isExecutingStep) return
+
     if (this.attempt.currentStepIndex >= this.recipe.steps.length) {
       // 全手順完了 → 結果判定 → 納品後会話へ
+      this.isExecutingStep = true
       this.finishTreatment()
       return
     }
 
-    const currentStep = this.recipe.steps[this.attempt.currentStepIndex]
+    if (this.selectedMaterial === null || this.selectedOperation === null) {
+      return
+    }
 
-    // 正解パラメータで自動実行
-    const playerParams = { ...currentStep.correctParams }
+    const currentStep = this.recipe.steps[this.attempt.currentStepIndex]
+    const playerParams = buildStepPlayerParams(
+      currentStep,
+      this.selectedMaterial,
+      this.selectedOperation,
+    )
+
+    this.isExecutingStep = true
+    const baseVesselX = this.vesselContainer.x
 
     // 手順実行アニメーション
     this.tweens.add({
       targets: this.vesselContainer,
-      x: { from: this.vesselContainer.x, to: this.vesselContainer.x + 10 },
+      x: { from: baseVesselX, to: baseVesselX + 10 },
       duration: 100,
       yoyo: true,
       repeat: 3,
       ease: 'Sine.easeInOut',
       onComplete: () => {
+        this.vesselContainer.x = baseVesselX
         this.attempt = executeStep(this.recipe, this.attempt, playerParams)
+        this.selectedMaterial = null
+        this.selectedOperation = null
+        this.isExecutingStep = false
         this.updateRecipePanel()
         this.updateReactorPanel()
 
         // 全手順完了チェック
         if (this.attempt.currentStepIndex >= this.recipe.steps.length) {
+          this.isExecutingStep = true
           this.time.delayedCall(800, () => this.finishTreatment())
         }
       },
@@ -730,7 +885,11 @@ export class CounterScene extends Phaser.Scene {
   }
 
   private resetTreatment() {
+    this.tweens.killTweensOf(this.vesselContainer)
     this.attempt = createEmptyAttempt()
+    this.selectedMaterial = null
+    this.selectedOperation = null
+    this.isExecutingStep = false
     this.updateRecipePanel()
     this.updateReactorPanel()
 
@@ -757,8 +916,7 @@ export class CounterScene extends Phaser.Scene {
   // ────────────────────────────────────────
   private updateRecipePanel() {
     // レシピパネルの手順表示を更新（理由は表示しない）
-    // 簡易的に再作成
-    this.recipePanel.removeAll(true)
+    this.recipePanel.destroy()
     this.createRecipePanel()
     this.recipePanel.setVisible(true)
   }
@@ -771,10 +929,11 @@ export class CounterScene extends Phaser.Scene {
       this.stepTitleText.setText('ALL STEPS COMPLETE')
       this.stepTitleText.setColor('#4ade80')
     } else if (currentStep) {
-      this.stepTitleText.setText(`STEP ${currentStep.id + 1}: ${currentStep.label.toUpperCase()}`)
+      this.stepTitleText.setText(`STEP ${currentStep.id + 1}: ${currentStep.label}`)
       this.stepTitleText.setColor('#6effff')
     }
 
+    this.refreshChoiceButtons()
     this.updateLiquid()
     this.updateActionButton()
   }
@@ -786,7 +945,7 @@ export class CounterScene extends Phaser.Scene {
     const progressRatio = this.attempt.currentStepIndex / this.recipe.steps.length
     const fillRatio = 0.25 + progressRatio * 0.65
 
-    const baseColor = 0x22c55e
+    const baseColor = getLiquidColorForMistakes(this.attempt.mistakeCount)
 
     const liquidH = vesselH * fillRatio
     const liquidY = vesselH / 2 - liquidH
@@ -859,11 +1018,14 @@ export class CounterScene extends Phaser.Scene {
 
   private updateActionButton() {
     const isComplete = this.attempt.currentStepIndex >= this.recipe.steps.length
+    const isReady = isComplete || (this.selectedMaterial !== null && this.selectedOperation !== null)
     const btn = this.executeButton
     if (!btn) return
 
     const text = btn.list.find((obj) => obj instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text
     const bg = btn.list.find((obj) => obj instanceof Phaser.GameObjects.Graphics) as Phaser.GameObjects.Graphics
+
+    btn.setAlpha(isReady ? 1 : 0.45)
 
     if (isComplete) {
       if (text) text.setText('DELIVER')
