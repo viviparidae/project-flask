@@ -140,16 +140,18 @@ export class CounterScene extends Phaser.Scene {
       fontSize: '32px',
     }).setOrigin(0.5, 0)
 
-    // メッセージウィンドウ（下部中央、VA-11 風）
+    // メッセージウィンドウ（下部、VA-11 風・左揃えで1文字ずつ表示）
     const windowY = height - safeB - 220
-    this.messageText = this.add.text(width / 2, windowY, '', {
+    const msgX = safeL + 60
+    const msgWidth = width - safeL - safeR - 120
+    this.messageText = this.add.text(msgX, windowY, '', {
       fontSize: '20px',
       color: '#e0e0e0',
       fontFamily: 'system-ui, sans-serif',
       lineSpacing: 10,
-      wordWrap: { width: width - safeL - safeR - 80 },
-      align: 'center',
-    }).setOrigin(0.5, 0)
+      wordWrap: { width: msgWidth },
+      align: 'left',
+    }).setOrigin(0, 0)
 
     // 次へボタン（右下、VA-11 風の小さめボタン）
     this.nextButton = this.createNextButton()
@@ -406,7 +408,7 @@ export class CounterScene extends Phaser.Scene {
     const panelW = width - safeL - safeR - 380 // レシピパネル分を引く
     const panelX = safeL + 16
     const panelY = safeT + 20
-    const panelH = height - safeT - safeB - 200
+    const panelH = height - safeT - safeB - 80
 
     this.reactorPanel = this.add.container(panelX, panelY)
     this.reactorPanel.setVisible(false)
