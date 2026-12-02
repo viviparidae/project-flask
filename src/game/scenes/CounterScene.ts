@@ -131,7 +131,7 @@ export class CounterScene extends Phaser.Scene {
     const winX = safeL + 24
     const winY = height - safeB - 262
     const winW = width - safeL - safeR - 48
-    const winH = height - safeB - 14 - winY
+    const winH = height - winY
     this.messageWindow.fillStyle(0x0b0b16, 0.82)
     this.messageWindow.fillRoundedRect(winX, winY, winW, winH, 12)
     this.messageWindow.lineStyle(1, 0xffffff, 0.18)
