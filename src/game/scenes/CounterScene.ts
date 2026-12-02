@@ -32,17 +32,6 @@ type CounterPhase =
   | 'recipe'         // レシピ表示・手順実行
   | 'postDelivery'   // 納品後の反応会話
 
-const MOOD_EMOJI: Record<string, string> = {
-  neutral: '😐',
-  sad: '😔',
-  tense: '😤',
-  hopeful: '🙂',
-  analytical: '🤔',
-  angry: '😡',
-  grateful: '😊',
-  disappointed: '😞',
-}
-
 const MOOD_COLOR: Record<string, string> = {
   neutral: '#7a8a9a',
   sad: '#7090b8',
@@ -78,7 +67,6 @@ export class CounterScene extends Phaser.Scene {
   private galdArrived = false
   private speakerNameText!: Phaser.GameObjects.Text
   private messageText!: Phaser.GameObjects.Text
-  private moodEmojiText!: Phaser.GameObjects.Text
   private messageWindow!: Phaser.GameObjects.Graphics
   private nextButton!: Phaser.GameObjects.Container
   private nextButtonText!: Phaser.GameObjects.Text
@@ -141,7 +129,7 @@ export class CounterScene extends Phaser.Scene {
     // テキストウィンドウ（文字の読みやすさ用、半透明の暗色パネル）
     this.messageWindow = this.add.graphics()
     const winX = safeL + 24
-    const winY = safeT + 216
+    const winY = height - safeB - 262
     const winW = width - safeL - safeR - 48
     const winH = height - safeB - 14 - winY
     this.messageWindow.fillStyle(0x0b0b16, 0.82)
@@ -150,16 +138,11 @@ export class CounterScene extends Phaser.Scene {
     this.messageWindow.strokeRoundedRect(winX, winY, winW, winH, 12)
 
     // 発言者名
-    this.speakerNameText = this.add.text(safeL + 80, safeT + 230, '', {
+    this.speakerNameText = this.add.text(safeL + 80, height - safeB - 250, '', {
       fontSize: '22px',
       color: '#c49060',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
-    }).setOrigin(0.5, 0)
-
-    // ムード絵文字
-    this.moodEmojiText = this.add.text(width - safeR - 80, safeT + 230, '', {
-      fontSize: '32px',
     }).setOrigin(0.5, 0)
 
     // メッセージウィンドウ（下部、VA-11 風・左揃えで1文字ずつ表示）
@@ -663,9 +646,6 @@ export class CounterScene extends Phaser.Scene {
     const color = MOOD_COLOR[node.mood] || '#7a8a9a'
     this.speakerNameText.setColor(color)
 
-    // ムード絵文字
-    this.moodEmojiText.setText(MOOD_EMOJI[node.mood] || '😐')
-
     // タイプライター効果でテキスト表示
     this.typewriterText(node.text)
 
@@ -755,7 +735,6 @@ export class CounterScene extends Phaser.Scene {
     this.nextButton.setVisible(false)
     this.characterContainer.setVisible(false)
     this.speakerNameText.setVisible(false)
-    this.moodEmojiText.setVisible(false)
     this.messageText.setVisible(false)
     this.messageWindow.setVisible(false)
 
@@ -782,7 +761,6 @@ export class CounterScene extends Phaser.Scene {
     this.nextButton.setVisible(true)
     this.characterContainer.setVisible(true)
     this.speakerNameText.setVisible(true)
-    this.moodEmojiText.setVisible(true)
     this.messageText.setVisible(true)
     this.messageWindow.setVisible(true)
 
@@ -804,7 +782,6 @@ export class CounterScene extends Phaser.Scene {
     this.nextButton.setVisible(true)
     this.characterContainer.setVisible(false)
     this.speakerNameText.setVisible(false)
-    this.moodEmojiText.setVisible(false)
 
     // 一度だけリセットハンドラを設定
     this.input.off('pointerdown', this.handlePointerDown, this)
