@@ -79,6 +79,7 @@ export class CounterScene extends Phaser.Scene {
   private speakerNameText!: Phaser.GameObjects.Text
   private messageText!: Phaser.GameObjects.Text
   private moodEmojiText!: Phaser.GameObjects.Text
+  private messageWindow!: Phaser.GameObjects.Graphics
   private nextButton!: Phaser.GameObjects.Container
   private nextButtonText!: Phaser.GameObjects.Text
 
@@ -136,6 +137,17 @@ export class CounterScene extends Phaser.Scene {
     this.counterStrip.setCrop(0, 320, 640, 40)
     this.counterStrip.setDisplaySize(width, 80)
     this.characterContainer.add([this.charImage, this.counterStrip])
+
+    // テキストウィンドウ（文字の読みやすさ用、半透明の暗色パネル）
+    this.messageWindow = this.add.graphics()
+    const winX = safeL + 24
+    const winY = safeT + 216
+    const winW = width - safeL - safeR - 48
+    const winH = height - safeB - 14 - winY
+    this.messageWindow.fillStyle(0x0b0b16, 0.82)
+    this.messageWindow.fillRoundedRect(winX, winY, winW, winH, 12)
+    this.messageWindow.lineStyle(1, 0xffffff, 0.18)
+    this.messageWindow.strokeRoundedRect(winX, winY, winW, winH, 12)
 
     // 発言者名
     this.speakerNameText = this.add.text(safeL + 80, safeT + 230, '', {
@@ -745,6 +757,7 @@ export class CounterScene extends Phaser.Scene {
     this.speakerNameText.setVisible(false)
     this.moodEmojiText.setVisible(false)
     this.messageText.setVisible(false)
+    this.messageWindow.setVisible(false)
 
     this.updateRecipePanel()
     this.updateReactorPanel()
@@ -771,6 +784,7 @@ export class CounterScene extends Phaser.Scene {
     this.speakerNameText.setVisible(true)
     this.moodEmojiText.setVisible(true)
     this.messageText.setVisible(true)
+    this.messageWindow.setVisible(true)
 
     // 納品後会話ノードを取得
     this.postDeliveryNodes = getPostDeliveryNodes(outcomeGrade, 'ep01')
