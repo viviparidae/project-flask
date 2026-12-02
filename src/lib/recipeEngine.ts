@@ -35,6 +35,8 @@ export type Recipe = {
   id: string
   name: string
   compound: string
+  /** レシピの来歴（前職・前世をにじませる一行、任意） */
+  origin?: string
   /** 材料リスト（表示用） */
   ingredients: string[]
   /** 手順リスト（順序通り実行） */
@@ -81,6 +83,7 @@ export const RECIPE_EP01: Recipe = {
   id: 'ep01-sword-restoration',
   name: '古剣 腐食除去処置',
   compound: 'リン酸洗浄液（pH 2〜3、温度 35〜45℃）',
+  origin: '来歴：前の仕事先の工場で、配管の水垢落としに使っていた手順の応用',
   ingredients: [
     'リン酸 (H₃PO₄) — 標準濃度',
     '蒸留水 — 希釈用',

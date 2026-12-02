@@ -337,8 +337,20 @@ export class CounterScene extends Phaser.Scene {
     })
     this.recipePanel.add(compoundText)
 
+    // 来歴（前職の記憶をにじませる一行）
+    if (this.recipe.origin) {
+      const originText = this.add.text(16, 100, this.recipe.origin, {
+        fontSize: '11px',
+        color: '#a08b62',
+        fontFamily: 'system-ui, sans-serif',
+        fontStyle: 'italic',
+        wordWrap: { width: panelW - 32 },
+      })
+      this.recipePanel.add(originText)
+    }
+
     // 区切り
-    let curY = 110
+    let curY = 140
     const sep1 = this.add.graphics()
     sep1.lineStyle(1, 0x3a2d4a, 0.6)
     sep1.beginPath()
