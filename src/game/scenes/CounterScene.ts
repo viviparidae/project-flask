@@ -227,7 +227,8 @@ export class CounterScene extends Phaser.Scene {
     const { width, height } = this.scale
     const safeB = this.state?.safeArea?.bottom ?? 0
     const safeR = this.state?.safeArea?.right ?? 0
-    this.nextButton.setPosition(width - safeR - 80, height - safeB - 60)
+    // テキストウィンドウの右下の内側に収める (ウィンドウ右端 -56, 下端 -14 が基準)
+    this.nextButton.setPosition(width - safeR - 142, height - safeB - 48)
   }
 
   // ────────────────────────────────────────
