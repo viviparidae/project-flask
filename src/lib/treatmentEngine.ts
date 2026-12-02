@@ -57,8 +57,8 @@ export function executeTreatment(
   // レシピ評価
   const recipeResult = evaluateRecipe(recipe, attempt)
 
-  // 品質段階から修復スコアを算出
-  const restorationScore = qualityTierToScore(recipeResult.qualityTier)
+  // 重大度で重み付けした修復スコアがあればそれを使い、なければ品質段階から換算する
+  const restorationScore = recipeResult.restorationScore ?? qualityTierToScore(recipeResult.qualityTier)
 
   // 因果判定（有害副産物フラグは新設計では常に false）
   const fate = judgeRestoration(restorationScore, false)

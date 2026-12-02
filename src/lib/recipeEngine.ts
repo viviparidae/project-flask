@@ -48,6 +48,8 @@ export type Recipe = {
 // ────────────────────────────────────────
 // プレイヤーの試行状態（簡易版）
 // ────────────────────────────────────────
+export type StepSeverity = 'correct' | 'minor' | 'major' | 'critical'
+
 export type RecipeAttempt = {
   /** 現在の手順インデックス（0-based） */
   currentStepIndex: number
@@ -57,6 +59,8 @@ export type RecipeAttempt = {
     /** プレイヤーが選んだアクション（正解なら正解パラメータ、ミスなら別の値） */
     playerParams: Record<string, string>
     isCorrect: boolean
+    /** ミスの重大度（未指定なら正解='correct'、ミス='major' として扱う） */
+    severity?: StepSeverity
   }[]
   /** ミスした手順の数 */
   mistakeCount: number
@@ -70,6 +74,8 @@ export type RecipeResult = {
   isAccident: boolean
   /** 品質段階: 'perfect' | 'good' | 'partial' | 'failed' */
   qualityTier: 'perfect' | 'good' | 'partial' | 'failed'
+  /** 重大度で重み付けした修復スコア（0〜100） */
+  restorationScore?: number
   /** 完了済み手順数 / 全手順数 */
   progress: { completed: number; total: number }
   /** ミスの詳細 */
@@ -338,7 +344,8 @@ export function createEmptyAttempt(): RecipeAttempt {
 export function executeStep(
   recipe: Recipe,
   attempt: RecipeAttempt,
-  playerParams: Record<string, string>
+  playerParams: Record<string, string>,
+  severity?: StepSeverity
 ): RecipeAttempt {
   const currentStep = recipe.steps[attempt.currentStepIndex]
   if (!currentStep) return attempt // 完了済み
@@ -356,6 +363,7 @@ export function executeStep(
         stepId: currentStep.id,
         playerParams,
         isCorrect,
+        severity: severity ?? (isCorrect ? 'correct' : 'major'),
       },
     ],
     mistakeCount: attempt.mistakeCount + (isCorrect ? 0 : 1),
@@ -372,12 +380,27 @@ export function evaluateRecipe(recipe: Recipe, attempt: RecipeAttempt): RecipeRe
   const completed = attempt.completedSteps.length
   const mistakes = attempt.completedSteps.filter((s) => !s.isCorrect)
 
+  // 重大度で重み付けした修復スコア（ミス件数ではなく内容で減点する）
+  const SEVERITY_PENALTY: Record<StepSeverity, number> = {
+    correct: 0,
+    minor: 15,
+    major: 35,
+    critical: 45,
+  }
+  let penalty = 0
+  for (const s of attempt.completedSteps) {
+    if (s.isCorrect) continue
+    penalty += SEVERITY_PENALTY[s.severity ?? 'major']
+  }
+  const restorationScore = Math.max(0, 100 - penalty)
+
+  // judgeRestoration と同じ帯でスコアから品質段階を決める
   let qualityTier: RecipeResult['qualityTier'] = 'perfect'
-  if (mistakes.length === 0) {
+  if (restorationScore >= 80) {
     qualityTier = 'perfect'
-  } else if (mistakes.length === 1) {
+  } else if (restorationScore >= 55) {
     qualityTier = 'good'
-  } else if (mistakes.length === 2) {
+  } else if (restorationScore >= 25) {
     qualityTier = 'partial'
   } else {
     qualityTier = 'failed'
@@ -393,6 +416,7 @@ export function evaluateRecipe(recipe: Recipe, attempt: RecipeAttempt): RecipeRe
     isComplete: completed >= totalSteps,
     isAccident: false, // 新設計では事故は品質段階で表現
     qualityTier,
+    restorationScore,
     progress: { completed, total: totalSteps },
     mistakes: mistakeDetails,
   }

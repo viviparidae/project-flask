@@ -1,4 +1,4 @@
-import type { RecipeStep } from './recipeEngine'
+import type { RecipeStep, StepSeverity } from './recipeEngine'
 
 export type MaterialId =
   | 'Phosphoric'
@@ -83,6 +83,34 @@ export function buildStepPlayerParams(
     default:
       return { operation }
   }
+}
+
+/**
+ * プレイヤーの選択を重大度に分類する。
+ * - correct: 正解パラメータと一致
+ * - minor: 正しい材料を「濃いめ」で入れただけの軽微な逸脱
+ * - critical: 塩酸の使用、または高温加熱（依頼時の警告に反する危険なミス）
+ * - major: それ以外のミス
+ */
+export function classifyStepChoice(
+  step: RecipeStep,
+  material: MaterialId,
+  operation: OperationId,
+): StepSeverity {
+  const params = buildStepPlayerParams(step, material, operation)
+  const isCorrect = Object.entries(step.correctParams).every(
+    ([key, expected]) => params[key] === expected,
+  )
+  if (isCorrect) return 'correct'
+  if (material === 'HCl' || operation === 'heat_hot') return 'critical'
+  if (
+    step.actionType === 'add_reagent' &&
+    operation === 'add_strong' &&
+    material === step.correctParams.reagent
+  ) {
+    return 'minor'
+  }
+  return 'major'
 }
 
 /** 内部のミス数に応じたフラスコ液体の色（画面に品質文字は出さない） */

@@ -20,6 +20,7 @@ import {
   MATERIAL_OPTIONS,
   OPERATION_OPTIONS,
   buildStepPlayerParams,
+  classifyStepChoice,
   getLiquidColorForMistakes,
   type MaterialId,
   type OperationId,
@@ -867,6 +868,11 @@ export class CounterScene extends Phaser.Scene {
       this.selectedMaterial,
       this.selectedOperation,
     )
+    const severity = classifyStepChoice(
+      currentStep,
+      this.selectedMaterial,
+      this.selectedOperation,
+    )
 
     this.isExecutingStep = true
     const baseVesselX = this.vesselContainer.x
@@ -881,7 +887,7 @@ export class CounterScene extends Phaser.Scene {
       ease: 'Sine.easeInOut',
       onComplete: () => {
         this.vesselContainer.x = baseVesselX
-        this.attempt = executeStep(this.recipe, this.attempt, playerParams)
+        this.attempt = executeStep(this.recipe, this.attempt, playerParams, severity)
         this.selectedMaterial = null
         this.selectedOperation = null
         this.isExecutingStep = false
