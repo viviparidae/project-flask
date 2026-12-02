@@ -177,7 +177,7 @@ export class CounterScene extends Phaser.Scene {
     // テキストウィンドウ（文字の読みやすさ用、半透明の暗色パネル）
     this.messageWindow = this.add.graphics()
     const winX = safeL + 56
-    const winY = height - safeB - 244
+    const winY = height - safeB - 256
     const winW = width - safeL - safeR - 112
     const winH = height - safeB - 14 - winY
     this.messageWindow.fillStyle(0x0b0b16, 0.82)
@@ -186,22 +186,22 @@ export class CounterScene extends Phaser.Scene {
     this.messageWindow.strokeRoundedRect(winX, winY, winW, winH, 12)
 
     // 発言者名
-    this.speakerNameText = this.add.text(safeL + 76, height - safeB - 232, '', {
-      fontSize: '22px',
+    this.speakerNameText = this.add.text(safeL + 76, height - safeB - 244, '', {
+      fontSize: '26px',
       color: '#c49060',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0, 0)
 
     // メッセージウィンドウ（下部、VA-11 風・左揃えで1文字ずつ表示）
-    const windowY = height - safeB - 202
+    const windowY = height - safeB - 210
     const msgX = safeL + 76
     const msgWidth = width - safeL - safeR - 152
     this.messageText = this.add.text(msgX, windowY, '', {
-      fontSize: '20px',
+      fontSize: '24px',
       color: '#e0e0e0',
       fontFamily: 'system-ui, sans-serif',
-      lineSpacing: 10,
+      lineSpacing: 4,
       wordWrap: { width: msgWidth },
       align: 'left',
     }).setOrigin(0, 0)
