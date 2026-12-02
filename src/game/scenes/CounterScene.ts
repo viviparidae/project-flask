@@ -344,7 +344,8 @@ export class CounterScene extends Phaser.Scene {
         color: '#a08b62',
         fontFamily: 'system-ui, sans-serif',
         fontStyle: 'italic',
-        wordWrap: { width: panelW - 32 },
+        // 日本語は空白で折り返せないため advanced wrap でパネル幅に収める
+        wordWrap: { width: panelW - 32, useAdvancedWrap: true },
       })
       this.recipePanel.add(originText)
     }
