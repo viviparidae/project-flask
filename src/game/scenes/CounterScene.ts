@@ -65,6 +65,7 @@ export class CounterScene extends Phaser.Scene {
   // UI 参照
   private bgImage!: Phaser.GameObjects.Image
   private characterContainer!: Phaser.GameObjects.Container
+  private wallNotes!: Phaser.GameObjects.Container
   private charImage!: Phaser.GameObjects.Image
   private counterStrip!: Phaser.GameObjects.Image
   private galdArrived = false
@@ -119,6 +120,48 @@ export class CounterScene extends Phaser.Scene {
     this.textures.get('char-gard').setFilter(Phaser.Textures.FilterMode.NEAREST)
     this.bgImage = this.add.image(0, 0, 'bg-tent').setOrigin(0, 0)
     this.bgImage.setDisplaySize(width, height)
+
+    // 壁の貼り紙（解いた問題のレシピカード＋次の問題用の空白紙。納品後にフェードイン）
+    this.wallNotes = this.add.container(0, 0)
+    const paperW = 92
+    const paperH = 118
+    const paper1X = safeL + 84
+    const paper1Y = safeT + 168
+    const paper1 = this.add.graphics()
+    paper1.fillStyle(0xe9dfc8, 1)
+    paper1.fillRect(paper1X, paper1Y, paperW, paperH)
+    paper1.lineStyle(1, 0x8a7a5c, 0.8)
+    paper1.strokeRect(paper1X, paper1Y, paperW, paperH)
+    paper1.fillStyle(0xb0402f, 1)
+    paper1.fillCircle(paper1X + paperW / 2, paper1Y + 7, 4)
+    paper1.lineStyle(1, 0x9a8a70, 0.9)
+    for (let i = 0; i < 4; i++) {
+      const lineY = paper1Y + 48 + i * 16
+      paper1.beginPath()
+      paper1.moveTo(paper1X + 10, lineY)
+      paper1.lineTo(paper1X + paperW - 10 - (i % 2) * 14, lineY)
+      paper1.strokePath()
+    }
+    const paper1Title = this.add.text(paper1X + paperW / 2, paper1Y + 16, '古剣の錆落とし', {
+      fontSize: '11px',
+      color: '#5a4a38',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+    }).setOrigin(0.5, 0)
+    const paper2X = paper1X + paperW + 16
+    const paper2Y = paper1Y + 14
+    const paper2 = this.add.graphics()
+    paper2.fillStyle(0xdfd4ba, 1)
+    paper2.fillRect(0, 0, paperW, paperH)
+    paper2.lineStyle(1, 0x8a7a5c, 0.8)
+    paper2.strokeRect(0, 0, paperW, paperH)
+    paper2.fillStyle(0xb0402f, 1)
+    paper2.fillCircle(paperW / 2, 7, 4)
+    paper2.setPosition(paper2X, paper2Y)
+    paper2.setRotation(-0.04)
+    this.wallNotes.add([paper1, paper1Title, paper2])
+    this.wallNotes.setAlpha(0)
+    this.wallNotes.setVisible(false)
 
     // キャラクター表示（ガルド立ち絵＋カウンター前面ストリップで腰を隠す）
     this.galdArrived = false
@@ -772,6 +815,15 @@ export class CounterScene extends Phaser.Scene {
   private transitionToPostDelivery(outcomeGrade: string) {
     this.phase = 'postDelivery'
     this.currentOutcomeGrade = outcomeGrade
+
+    // 解いた問題のレシピカードが壁に貼られる（ロードマップの可視化）
+    this.wallNotes.setVisible(true)
+    this.tweens.add({
+      targets: this.wallNotes,
+      alpha: 1,
+      duration: 900,
+      ease: 'Sine.easeOut',
+    })
 
     // レシピ・リアクターパネルを非表示
     this.recipePanel.setVisible(false)
