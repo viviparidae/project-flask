@@ -13,6 +13,7 @@ import {
   type DialogueNode,
   getPostDeliveryNodes,
   getInitialPostDeliveryNodeId,
+  getRevisitNodes,
   initialDialogueState,
 } from '../../lib/dialogueEngine'
 import {
@@ -51,6 +52,8 @@ export class CounterScene extends Phaser.Scene {
   private dialogueState = { ...initialDialogueState }
   private postDeliveryNodes: Record<string, DialogueNode> = {}
   private currentOutcomeGrade: string = ''
+  private revisitShown = false
+  private revisitHasGald = true
   private recipe: Recipe = RECIPE_EP01
   private attempt: RecipeAttempt = createEmptyAttempt()
   private treatmentResult!: TreatmentResult
@@ -97,6 +100,8 @@ export class CounterScene extends Phaser.Scene {
     this.attempt = createEmptyAttempt()
     this.postDeliveryNodes = {}
     this.currentOutcomeGrade = ''
+    this.revisitShown = false
+    this.revisitHasGald = true
     this.selectedMaterial = null
     this.selectedOperation = null
     this.isExecutingStep = false
@@ -640,7 +645,8 @@ export class CounterScene extends Phaser.Scene {
 
     // ガルド登場後は立ち絵を表示
     if (node.speakerName === 'ガルド') this.galdArrived = true
-    this.charImage.setVisible(this.phase === 'postDelivery' || this.galdArrived)
+    const inAbsentRevisit = this.revisitShown && !this.revisitHasGald
+    this.charImage.setVisible(!inAbsentRevisit && (this.phase === 'postDelivery' || this.galdArrived))
 
     // 発言者名
     this.speakerNameText.setText(node.speakerName)
@@ -718,12 +724,25 @@ export class CounterScene extends Phaser.Scene {
     if (!node) return
 
     if (node.nextNodeId === null) {
-      // 納品後会話完了 → 終了（または最初に戻る）
-      this.endPrototype()
+      if (!this.revisitShown) {
+        // 納品後会話完了 → 数日後の再訪シーンへ
+        this.transitionToRevisit()
+      } else {
+        // 再訪シーン完了 → 終了（または最初に戻る）
+        this.endPrototype()
+      }
     } else {
       this.dialogueState.nodeId = node.nextNodeId
       this.showCurrentDialogueNode()
     }
+  }
+
+  private transitionToRevisit() {
+    this.revisitShown = true
+    this.postDeliveryNodes = getRevisitNodes(this.currentOutcomeGrade, 'ep01')
+    this.revisitHasGald = Object.values(this.postDeliveryNodes).some((n) => n.speaker === 'gard')
+    this.dialogueState.nodeId = 'rv01'
+    this.showCurrentDialogueNode()
   }
 
   // ────────────────────────────────────────
