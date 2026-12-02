@@ -71,9 +71,11 @@ export class CounterScene extends Phaser.Scene {
   private isExecutingStep = false
 
   // UI 参照
-  private bgGraphics!: Phaser.GameObjects.Graphics
+  private bgImage!: Phaser.GameObjects.Image
   private characterContainer!: Phaser.GameObjects.Container
-  private characterEmoji!: Phaser.GameObjects.Text
+  private charImage!: Phaser.GameObjects.Image
+  private counterStrip!: Phaser.GameObjects.Image
+  private galdArrived = false
   private speakerNameText!: Phaser.GameObjects.Text
   private messageText!: Phaser.GameObjects.Text
   private moodEmojiText!: Phaser.GameObjects.Text
@@ -118,14 +120,22 @@ export class CounterScene extends Phaser.Scene {
     const safeL = this.state?.safeArea?.left ?? 0
     const safeR = this.state?.safeArea?.right ?? 0
 
-    // 背景
-    this.bgGraphics = this.add.graphics()
-    this.drawBackground()
+    // 背景（ドット絵アセット、PCエンジン512色に量子化済み）
+    this.textures.get('bg-tent').setFilter(Phaser.Textures.FilterMode.NEAREST)
+    this.textures.get('char-gard').setFilter(Phaser.Textures.FilterMode.NEAREST)
+    this.bgImage = this.add.image(0, 0, 'bg-tent').setOrigin(0, 0)
+    this.bgImage.setDisplaySize(width, height)
 
-    // キャラクター表示エリア（左上寄り）
-    this.characterContainer = this.add.container(safeL + 80, safeT + 120)
-    this.characterEmoji = this.add.text(0, 0, '🏕️', { fontSize: '96px' }).setOrigin(0.5)
-    this.characterContainer.add(this.characterEmoji)
+    // キャラクター表示（ガルド立ち絵＋カウンター前面ストリップで腰を隠す）
+    this.galdArrived = false
+    this.characterContainer = this.add.container(0, 0)
+    this.charImage = this.add.image(width * 0.6, 640, 'char-gard').setOrigin(0.5, 1)
+    this.charImage.setDisplaySize(470, 470)
+    this.charImage.setVisible(false)
+    this.counterStrip = this.add.image(0, 640, 'bg-tent').setOrigin(0, 0)
+    this.counterStrip.setCrop(0, 320, 640, 40)
+    this.counterStrip.setDisplaySize(width, 80)
+    this.characterContainer.add([this.charImage, this.counterStrip])
 
     // 発言者名
     this.speakerNameText = this.add.text(safeL + 80, safeT + 230, '', {
@@ -180,45 +190,6 @@ export class CounterScene extends Phaser.Scene {
   // ────────────────────────────────────────
   // 背景描画（カウンター風：暗いバーの雰囲気）
   // ────────────────────────────────────────
-  private drawBackground() {
-    const { width, height } = this.scale
-    this.bgGraphics.clear()
-
-    // 基調：暗いネオンバー風
-    this.bgGraphics.fillGradientStyle(0x0a0a14, 0x0a0a14, 0x141028, 0x141028, 1)
-    this.bgGraphics.fillRect(0, 0, width, height)
-
-    // カウンター天板（下部に薄いライン）
-    this.bgGraphics.lineStyle(2, 0x3a2d4a, 0.4)
-    this.bgGraphics.beginPath()
-    this.bgGraphics.moveTo(0, height * 0.72)
-    this.bgGraphics.lineTo(width, height * 0.72)
-    this.bgGraphics.strokePath()
-
-    // 奥の棚・ボトルのシルエット
-    this.bgGraphics.fillStyle(0x181030, 0.6)
-    for (let i = 0; i < 12; i++) {
-      const x = 60 + i * 90
-      const bottleH = Phaser.Math.Between(80, 160)
-      const bottleW = 24
-      this.bgGraphics.fillRoundedRect(x, height * 0.72 - bottleH, bottleW, bottleH, 4)
-      // 首
-      this.bgGraphics.fillRect(x + 6, height * 0.72 - bottleH - 20, 12, 20)
-    }
-
-    // ネオンアクセント（薄いピンク・シアンのライン）
-    this.bgGraphics.lineStyle(1, 0xff6ec7, 0.15)
-    this.bgGraphics.beginPath()
-    this.bgGraphics.moveTo(0, height * 0.35)
-    this.bgGraphics.lineTo(width, height * 0.35)
-    this.bgGraphics.strokePath()
-
-    this.bgGraphics.lineStyle(1, 0x6effff, 0.1)
-    this.bgGraphics.beginPath()
-    this.bgGraphics.moveTo(0, height * 0.55)
-    this.bgGraphics.lineTo(width, height * 0.55)
-    this.bgGraphics.strokePath()
-  }
 
   // ────────────────────────────────────────
   // 次へボタン（VA-11 風：小さめ、右下）
@@ -671,9 +642,9 @@ export class CounterScene extends Phaser.Scene {
     const node = nodes[this.dialogueState.nodeId]
     if (!node) return
 
-    // キャラクター絵文字
-    const charEmoji = this.phase === 'postDelivery' ? '🧔' : '🏕️'
-    this.characterEmoji.setText(charEmoji)
+    // ガルド登場後は立ち絵を表示
+    if (node.speakerName === 'ガルド') this.galdArrived = true
+    this.charImage.setVisible(this.phase === 'postDelivery' || this.galdArrived)
 
     // 発言者名
     this.speakerNameText.setText(node.speakerName)
@@ -806,7 +777,8 @@ export class CounterScene extends Phaser.Scene {
     this.dialogueState.nodeId = getInitialPostDeliveryNodeId(outcomeGrade)
 
     // キャラクターをガルドに
-    this.characterEmoji.setText('🧔')
+    this.galdArrived = true
+    this.charImage.setVisible(true)
 
     this.showCurrentDialogueNode()
   }
@@ -1052,8 +1024,7 @@ export class CounterScene extends Phaser.Scene {
 
   private onResize(gameSize: Phaser.Structs.Size) {
     this.state?.updateSafeArea(gameSize.width, gameSize.height)
-    this.bgGraphics.clear()
-    this.drawBackground()
+    this.bgImage.setDisplaySize(gameSize.width, gameSize.height)
     this.positionNextButton()
     // パネル位置も再計算が必要だが、プロトタイプでは省略
   }
