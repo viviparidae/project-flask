@@ -666,11 +666,31 @@ export class CounterScene extends Phaser.Scene {
     const color = MOOD_COLOR[node.mood] || '#7a8a9a'
     this.speakerNameText.setColor(color)
 
+    // ウィンドウに収まるようフォントサイズを調整してから表示
+    this.fitMessageFont(node.text)
+
     // タイプライター効果でテキスト表示
     this.typewriterText(node.text)
 
     // ボタンテキスト更新
     this.nextButtonText.setText(node.nextNodeId === null ? '次へ →' : '次へ')
+  }
+
+  /**
+   * 本文がテキストウィンドウの高さに収まるようフォントサイズを段階的に下げる。
+   * ウィンドウ下端は height - safeB - 14、本文下に 8px の余白を確保する。
+   * ノードごとに 24px から測り直すので、次のノードでは自動的に 24px に戻る。
+   */
+  private fitMessageFont(fullText: string) {
+    const { height } = this.scale
+    const safeB = this.state?.safeArea?.bottom ?? 0
+    const maxTextHeight = height - safeB - 14 - 8 - this.messageText.y
+    for (const size of [24, 22, 20, 18]) {
+      this.messageText.setFontSize(size)
+      this.messageText.setText(fullText)
+      if (this.messageText.height <= maxTextHeight) break
+    }
+    this.messageText.setText('')
   }
 
   private typewriterText(fullText: string) {
@@ -810,6 +830,7 @@ export class CounterScene extends Phaser.Scene {
 
   private endPrototype() {
     // プロトタイプ終了：最初からやり直せるようにする
+    this.messageText.setFontSize(24)
     this.messageText.setText('—— プロトタイプ終了 ——\n\n画面をクリックで最初からやり直せます。')
     this.nextButtonText.setText('RESTART')
     this.nextButton.setVisible(true)
