@@ -1,7 +1,6 @@
 import Phaser from 'phaser'
 import { GameState } from '../state/GameState'
 import {
-  RECIPE_EP01,
   type Recipe,
   type RecipeAttempt,
   createEmptyAttempt,
@@ -9,15 +8,14 @@ import {
 } from '../../lib/recipeEngine'
 import { executeTreatment, type TreatmentResult } from '../../lib/treatmentEngine'
 import {
-  ep01Story,
   type DialogueNode,
   getPostDeliveryNodes,
   getInitialPostDeliveryNodeId,
   getRevisitNodes,
   initialDialogueState,
 } from '../../lib/dialogueEngine'
+import { EPISODES, getEpisode, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
 import {
-  MATERIAL_OPTIONS,
   VERB_OPTIONS,
   CONDITION_OPTIONS,
   ALL_CONDITION_OPTIONS,
@@ -61,8 +59,10 @@ export class CounterScene extends Phaser.Scene {
   private postDeliveryNodes: Record<string, DialogueNode> = {}
   private currentOutcomeGrade: string = ''
   private revisitShown = false
-  private revisitHasGald = true
-  private recipe: Recipe = RECIPE_EP01
+  private revisitHasClient = true
+  private episode: EpisodeDef = EPISODES.ep01
+  private episodeId: EpisodeId = 'ep01'
+  private recipe: Recipe = EPISODES.ep01.recipe
   private attempt: RecipeAttempt = createEmptyAttempt()
   private treatmentResult!: TreatmentResult
   private isTyping = false
@@ -76,7 +76,7 @@ export class CounterScene extends Phaser.Scene {
   private characterContainer!: Phaser.GameObjects.Container
   private charImage!: Phaser.GameObjects.Image
   private counterStrip!: Phaser.GameObjects.Image
-  private galdArrived = false
+  private clientArrived = false
   private speakerNameText!: Phaser.GameObjects.Text
   private messageText!: Phaser.GameObjects.Text
   private messageWindow!: Phaser.GameObjects.Graphics
@@ -103,8 +103,12 @@ export class CounterScene extends Phaser.Scene {
     super({ key: 'CounterScene' })
   }
 
-  init(data: { gameState: GameState }) {
+  init(data: { gameState: GameState; episodeId?: EpisodeId }) {
     this.state = data.gameState || (this.game.registry.get('gameState') as GameState)
+    // エピソード選択（未指定なら Ep.1）
+    this.episode = getEpisode(data?.episodeId)
+    this.episodeId = this.episode.id
+    this.recipe = this.episode.recipe
     // 初期化
     this.phase = 'dialogue'
     this.dialogueState = { ...initialDialogueState }
@@ -112,7 +116,7 @@ export class CounterScene extends Phaser.Scene {
     this.postDeliveryNodes = {}
     this.currentOutcomeGrade = ''
     this.revisitShown = false
-    this.revisitHasGald = true
+    this.revisitHasClient = true
     this.selectedMaterial = null
     this.selectedVerb = null
     this.selectedOperation = null
@@ -128,14 +132,14 @@ export class CounterScene extends Phaser.Scene {
 
     // 背景（ドット絵アセット、PCエンジン512色に量子化済み）
     this.textures.get('bg-tent').setFilter(Phaser.Textures.FilterMode.NEAREST)
-    this.textures.get('char-gard').setFilter(Phaser.Textures.FilterMode.NEAREST)
+    this.textures.get(this.episode.characterTexture).setFilter(Phaser.Textures.FilterMode.NEAREST)
     this.bgImage = this.add.image(0, 0, 'bg-tent').setOrigin(0, 0)
     this.bgImage.setDisplaySize(width, height)
 
-    // キャラクター表示（ガルド立ち絵＋カウンター前面ストリップで腰を隠す）
-    this.galdArrived = false
+    // キャラクター表示（依頼人立ち絵＋カウンター前面ストリップで腰を隠す）
+    this.clientArrived = false
     this.characterContainer = this.add.container(0, 0)
-    this.charImage = this.add.image(width * 0.6, 640, 'char-gard').setOrigin(0.5, 1)
+    this.charImage = this.add.image(width * 0.6, 640, this.episode.characterTexture).setOrigin(0.5, 1)
     this.charImage.setDisplaySize(470, 470)
     this.charImage.setVisible(false)
     this.counterStrip = this.add.image(0, 640, 'bg-tent').setOrigin(0, 0)
@@ -525,7 +529,7 @@ export class CounterScene extends Phaser.Scene {
     })
     this.reactorPanel.add(matTitle)
 
-    MATERIAL_OPTIONS.forEach((opt, idx) => {
+    this.episode.materials.forEach((opt, idx) => {
       const colX = idx % 2 === 0 ? 20 : 278
       const btnY = 238 + Math.floor(idx / 2) * (rowH + rowGap)
       const { container, draw } = this.createChoiceButton(colX, btnY, 250, rowH, opt.label, 0xff6ec7, () => {
@@ -690,7 +694,7 @@ export class CounterScene extends Phaser.Scene {
       this.conditionHintText.setVisible(this.selectedVerb === null)
     }
     const matLabel = this.selectedVerb === 'add'
-      ? (MATERIAL_OPTIONS.find((m) => m.id === this.selectedMaterial)?.label ?? '未選択')
+      ? (this.episode.materials.find((m) => m.id === this.selectedMaterial)?.label ?? '未選択')
       : '追加しない'
     const opLabel = this.selectedOperation
       ? operationLabel(this.selectedOperation)
@@ -747,14 +751,14 @@ export class CounterScene extends Phaser.Scene {
   // 会話表示（タイプライター効果）
   // ────────────────────────────────────────
   private showCurrentDialogueNode() {
-    const nodes = this.phase === 'postDelivery' ? this.postDeliveryNodes : ep01Story
+    const nodes = this.phase === 'postDelivery' ? this.postDeliveryNodes : this.episode.story
     const node = nodes[this.dialogueState.nodeId]
     if (!node) return
 
-    // ガルド登場後は立ち絵を表示
-    if (node.speakerName === 'ガルド') this.galdArrived = true
-    const inAbsentRevisit = this.revisitShown && !this.revisitHasGald
-    this.charImage.setVisible(!inAbsentRevisit && (this.phase === 'postDelivery' || this.galdArrived))
+    // 依頼人登場後は立ち絵を表示
+    if (node.speakerName === this.episode.clientName) this.clientArrived = true
+    const inAbsentRevisit = this.revisitShown && !this.revisitHasClient
+    this.charImage.setVisible(!inAbsentRevisit && (this.phase === 'postDelivery' || this.clientArrived))
 
     // 発言者名
     this.speakerNameText.setText(node.speakerName)
@@ -814,7 +818,7 @@ export class CounterScene extends Phaser.Scene {
   private handlePointerDown() {
     if (this.isTyping) {
       // タイプライター中は即座に全文表示
-      const nodes = this.phase === 'postDelivery' ? this.postDeliveryNodes : ep01Story
+      const nodes = this.phase === 'postDelivery' ? this.postDeliveryNodes : this.episode.story
       const node = nodes[this.dialogueState.nodeId]
       if (node) {
         this.messageText.setText(node.text)
@@ -835,7 +839,7 @@ export class CounterScene extends Phaser.Scene {
   }
 
   private advanceDialogue() {
-    const node = ep01Story[this.dialogueState.nodeId]
+    const node = this.episode.story[this.dialogueState.nodeId]
     if (!node) return
 
     if (node.nextNodeId === null) {
@@ -852,11 +856,11 @@ export class CounterScene extends Phaser.Scene {
     if (!node) return
 
     if (node.nextNodeId === null) {
-      if (!this.revisitShown) {
-        // 納品後会話完了 → 数日後の再訪シーンへ
+      if (!this.revisitShown && this.episode.hasRevisit) {
+        // 納品後会話完了 → 数日後の再訪シーンへ（再訪があるエピソードのみ）
         this.transitionToRevisit()
       } else {
-        // 再訪シーン完了 → 終了（または最初に戻る）
+        // 再訪シーン完了（または再訪なし） → 終了画面へ
         this.endPrototype()
       }
     } else {
@@ -867,8 +871,8 @@ export class CounterScene extends Phaser.Scene {
 
   private transitionToRevisit() {
     this.revisitShown = true
-    this.postDeliveryNodes = getRevisitNodes(this.currentOutcomeGrade, 'ep01')
-    this.revisitHasGald = Object.values(this.postDeliveryNodes).some((n) => n.speaker === 'gard')
+    this.postDeliveryNodes = getRevisitNodes(this.currentOutcomeGrade, this.episodeId)
+    this.revisitHasClient = Object.values(this.postDeliveryNodes).some((n) => n.speaker === this.episode.clientSpeaker)
     this.dialogueState.nodeId = 'rv01'
     this.showCurrentDialogueNode()
   }
@@ -913,30 +917,42 @@ export class CounterScene extends Phaser.Scene {
     this.messageWindow.setVisible(true)
 
     // 納品後会話ノードを取得
-    this.postDeliveryNodes = getPostDeliveryNodes(outcomeGrade, 'ep01')
+    this.postDeliveryNodes = getPostDeliveryNodes(outcomeGrade, this.episodeId)
     this.dialogueState.nodeId = getInitialPostDeliveryNodeId(outcomeGrade)
 
-    // キャラクターをガルドに
-    this.galdArrived = true
+    // キャラクター（依頼人）を表示
+    this.clientArrived = true
     this.charImage.setVisible(true)
 
     this.showCurrentDialogueNode()
   }
 
   private endPrototype() {
-    // プロトタイプ終了：最初からやり直せるようにする
+    // エピソード終了画面
     this.messageText.setFontSize(24)
-    this.messageText.setText('—— プロトタイプ終了 ——\n\n画面をクリックで最初からやり直せます。')
-    this.nextButtonText.setText('RESTART')
     this.nextButton.setVisible(true)
     this.characterContainer.setVisible(false)
     this.speakerNameText.setVisible(false)
 
-    // 一度だけリセットハンドラを設定
+    // 通常の進行ハンドラを外し、終了画面専用のハンドラを設定
     this.input.off('pointerdown', this.handlePointerDown, this)
-    this.input.on('pointerdown', () => {
-      this.scene.restart({ gameState: this.state })
-    }, this)
+
+    if (this.episodeId === 'ep01') {
+      // 1日目終了：「次の日へ」ボタンで Ep.2 へ。それ以外のクリックは従来通り最初からやり直し
+      this.messageText.setText('—— 1日目 終了 ——\n\n「次の日へ」で翌日の依頼へ進めます。\nそれ以外の場所をクリックすると、最初からやり直せます。')
+      this.nextButtonText.setText('次の日へ')
+      this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+        const nextEpisode: EpisodeId = this.nextButton.getBounds().contains(pointer.x, pointer.y) ? 'ep02' : 'ep01'
+        this.scene.restart({ gameState: this.state, episodeId: nextEpisode })
+      }, this)
+    } else {
+      // 最終エピソード終了：クリックで最初（Ep.1）からやり直し
+      this.messageText.setText('—— プロトタイプ終了 ——\n\n画面をクリックで最初からやり直せます。')
+      this.nextButtonText.setText('RESTART')
+      this.input.on('pointerdown', () => {
+        this.scene.restart({ gameState: this.state, episodeId: 'ep01' })
+      }, this)
+    }
   }
 
   // ────────────────────────────────────────

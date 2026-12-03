@@ -145,6 +145,7 @@ export const RECIPE_EP02: Recipe = {
   id: 'ep02-dye-mordant',
   name: '植物染料 媒染定着処理',
   compound: 'ベニバナ赤色素＋明礬媒染（pH 4〜5、温度 60〜70℃）',
+  origin: '来歴：前の仕事先では、染色排水の色を「落とす」側だった——今は、色を「付ける」側か',
   ingredients: [
     'ベニバナ（紅花）色素抽出液',
     '明礬（ミョウバン）媒染剤',

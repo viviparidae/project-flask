@@ -6,6 +6,9 @@ export type MaterialId =
   | "HCl"
   | "Citric"
   | "baking_soda"
+  | "safflower"
+  | "acetate_buffer"
+  | "alum"
   | "none"
 
 /** 操作の第1層：動詞 */
@@ -48,6 +51,16 @@ export const MATERIAL_OPTIONS: MaterialOption[] = [
   { id: "Citric", label: "クエン酸", inRecipe: false },
   { id: "baking_soda", label: "重曹（炭酸水素Na）", inRecipe: false },
   { id: "none", label: "なし（追加しない）", inRecipe: true },
+]
+
+/** エピソード2（ナーラの染料調合）の材料選択肢 */
+export const MATERIAL_OPTIONS_EP02: MaterialOption[] = [
+  { id: "safflower", label: "ベニバナ色素抽出液", inRecipe: true },
+  { id: "acetate_buffer", label: "酢酸緩衝液", inRecipe: true },
+  { id: "alum", label: "明礬媒染剤", inRecipe: true },
+  { id: "water", label: "蒸留水", inRecipe: false },
+  { id: "HCl", label: "塩酸 (HCl)", inRecipe: false },
+  { id: "baking_soda", label: "重曹（炭酸水素Na）", inRecipe: false },
 ]
 
 export const VERB_OPTIONS: VerbOption[] = [
@@ -108,7 +121,11 @@ export function buildStepPlayerParams(
   if (step.actionType === "add_reagent") {
     switch (operation) {
       case "add_standard": {
-        // 蒸留水ステップの正解パラメータ concentration: "adjusted" に対応
+        // 正解の材料を「標準」で入れた場合は、その手順が指定する濃度になる
+        // （Ep.1 蒸留水手順の "adjusted"、Ep.2 の "extracted" / "ph4-5" など手順固有の指定に対応）
+        if (material === step.correctParams.reagent) {
+          return { reagent: material, concentration: step.correctParams.concentration ?? "standard" }
+        }
         const concentration = material === "water" ? "adjusted" : "standard"
         return { reagent: material, concentration }
       }
@@ -130,17 +147,18 @@ export function buildStepPlayerParams(
     case "heat_cold":
       return { temperature: "cold" }
     case "heat_warm":
-      return { temperature: "warm" }
+      // 「中温」は手順が指定する温度域を指す（Ep.2 の水洗い "rinse" 等と同様、手順固有の指定に対応）
+      return { temperature: step.correctParams.temperature ?? "warm" }
     case "heat_hot":
       return { temperature: "hot" }
     case "soak_quick":
       return { duration: "quick" }
     case "soak_standard":
-      return { duration: "standard" }
+      return { duration: step.correctParams.duration ?? "standard" }
     case "filter_rough":
       return { filtration: "rough" }
     case "filter_careful":
-      return { filtration: "standard" }
+      return { filtration: step.correctParams.filtration ?? "standard" }
     default:
       return { operation }
   }

@@ -3,6 +3,8 @@ import {
   ep01PostDelivery,
   ep01Revisit,
   ep01Story,
+  ep02PostDelivery,
+  ep02Story,
   type DialogueNode,
 } from '../src/lib/dialogueEngine'
 
@@ -112,5 +114,30 @@ describe('会話テキストのはみ出し防止（id 11）', () => {
         'ガルドは報酬を置かず、剣を乱暴に布で包んで立ち去った。\n\nテントの入り口で、彼は振り向かずに言った。\n\n「……二度と、顔も見せねえ方がいい。」\n\n砂塵の中に消えていく背中が、かつてないほど重く見えた。',
       ),
     )
+  })
+})
+
+describe('会話テキストのはみ出し防止（Ep.2）', () => {
+  it('Ep.2 の全会話ノード（本編・納品後、全グレード）が 24px でウィンドウに収まる', () => {
+    const bad: string[] = []
+    bad.push(...collectOverflows('ep02/story', ep02Story))
+    for (const [grade, nodes] of Object.entries(ep02PostDelivery)) {
+      bad.push(...collectOverflows(`ep02/post/${grade}`, nodes))
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('Ep.2 の全ノードの nextNodeId が同じセット内に解決できる', () => {
+    const sets: Array<Record<string, DialogueNode>> = [
+      ep02Story,
+      ...Object.values(ep02PostDelivery),
+    ]
+    for (const nodes of sets) {
+      for (const node of Object.values(nodes)) {
+        if (node.nextNodeId !== null) {
+          expect(nodes[node.nextNodeId], `ep02 ${node.id} -> ${node.nextNodeId}`).toBeDefined()
+        }
+      }
+    }
   })
 })
