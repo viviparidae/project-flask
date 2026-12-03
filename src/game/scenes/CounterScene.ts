@@ -45,6 +45,9 @@ const MOOD_COLOR: Record<string, string> = {
   disappointed: '#facc15',
 }
 
+/** レシピパネルの幅（リアクター側の幅計算と共有する） */
+const RECIPE_PANEL_W = 520
+
 /** カウンター画面 — VA-11 Hall-A 風：会話と調合を同じ画面で完結 */
 export class CounterScene extends Phaser.Scene {
   // ステート
@@ -241,14 +244,25 @@ export class CounterScene extends Phaser.Scene {
   // レシピパネル（右側、材料と手順のみ表示）
   // ────────────────────────────────────────
   private createRecipePanel() {
+    // 本文 24px で収まるか実測しながら組み立てる（収まらなければ一段下げて組み直す）
+    for (const size of [24, 22, 20]) {
+      const overflow = this.buildRecipePanel(size)
+      if (overflow <= 0) break
+      this.recipePanel.destroy()
+    }
+  }
+
+  /** レシピパネルを組み立て、内容がはみ出す量（px）を返す（0以下なら収まっている） */
+  private buildRecipePanel(bodySize: number): number {
     const { width, height } = this.scale
     const safeR = this.state?.safeArea?.right ?? 0
     const safeT = this.state?.safeArea?.top ?? 0
+    const safeB = this.state?.safeArea?.bottom ?? 0
 
-    const panelW = 340
+    const panelW = RECIPE_PANEL_W
     const panelX = width - safeR - panelW - 16
-    const panelY = safeT + 20
-    const panelH = height - safeT - 20 - 160 // ボタン分を空ける
+    const panelY = safeT + 12
+    const panelH = height - safeT - safeB - 24
 
     this.recipePanel = this.add.container(panelX, panelY)
     this.recipePanel.setVisible(false)
@@ -267,7 +281,7 @@ export class CounterScene extends Phaser.Scene {
     this.recipePanel.add(headerBg)
 
     const headerText = this.add.text(panelW / 2, 20, 'RECIPE', {
-      fontSize: '16px',
+      fontSize: `${bodySize + 2}px`,
       color: '#ff6ec7',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
@@ -275,93 +289,98 @@ export class CounterScene extends Phaser.Scene {
     }).setOrigin(0.5)
     this.recipePanel.add(headerText)
 
+    // 以降は各テキストの実測の高さで積み上げる（折り返し行数に左右されない）
+    let curY = 46
+
     // レシピ名
-    const nameText = this.add.text(16, 52, this.recipe.name, {
-      fontSize: '14px',
+    const nameText = this.add.text(16, curY, this.recipe.name, {
+      fontSize: `${bodySize}px`,
       color: '#ffd700',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
       wordWrap: { width: panelW - 32 },
     })
     this.recipePanel.add(nameText)
+    curY += nameText.height + 5
 
     // 目標化合物
-    const compoundText = this.add.text(16, 78, this.recipe.compound, {
-      fontSize: '11px',
+    const compoundText = this.add.text(16, curY, this.recipe.compound, {
+      fontSize: `${bodySize}px`,
       color: '#6effff',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'italic',
+      lineSpacing: 4,
       wordWrap: { width: panelW - 32 },
     })
     this.recipePanel.add(compoundText)
+    curY += compoundText.height + 5
 
-    // 来歴（前職の記憶をにじませる一行）
+    // 来歴（前職の記憶をにじませる一行。脚注扱いで 16px）
     if (this.recipe.origin) {
-      const originText = this.add.text(16, 100, this.recipe.origin, {
-        fontSize: '11px',
+      const originText = this.add.text(16, curY, this.recipe.origin, {
+        fontSize: '16px',
         color: '#a08b62',
         fontFamily: 'system-ui, sans-serif',
         fontStyle: 'italic',
+        lineSpacing: 2,
         // 日本語は空白で折り返せないため advanced wrap でパネル幅に収める
         wordWrap: { width: panelW - 32, useAdvancedWrap: true },
       })
       this.recipePanel.add(originText)
+      curY += originText.height + 8
     }
 
     // 区切り
-    let curY = 140
-    const sep1 = this.add.graphics()
-    sep1.lineStyle(1, 0x3a2d4a, 0.6)
-    sep1.beginPath()
-    sep1.moveTo(16, curY)
-    sep1.lineTo(panelW - 16, curY)
-    sep1.strokePath()
-    this.recipePanel.add(sep1)
-    curY += 10
+    const drawSeparator = (y: number) => {
+      const sep = this.add.graphics()
+      sep.lineStyle(1, 0x3a2d4a, 0.6)
+      sep.beginPath()
+      sep.moveTo(16, y)
+      sep.lineTo(panelW - 16, y)
+      sep.strokePath()
+      this.recipePanel.add(sep)
+    }
+    curY += 4
+    drawSeparator(curY)
+    curY += 8
 
     // 材料
     const ingredientsTitle = this.add.text(16, curY, 'INGREDIENTS', {
-      fontSize: '12px',
+      fontSize: `${bodySize + 2}px`,
       color: '#ff6ec7',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
       letterSpacing: 1,
     })
     this.recipePanel.add(ingredientsTitle)
-    curY += 22
+    curY += ingredientsTitle.height + 4
 
     this.recipe.ingredients.forEach((ingredient) => {
       const ingText = this.add.text(24, curY, '▸ ' + ingredient, {
-        fontSize: '12px',
+        fontSize: `${bodySize}px`,
         color: '#cbd5e1',
         fontFamily: 'system-ui, sans-serif',
         wordWrap: { width: panelW - 48 },
       })
       this.recipePanel.add(ingText)
-      curY += 22
+      curY += ingText.height + 2
     })
 
     // 区切り
-    curY += 6
-    const sep2 = this.add.graphics()
-    sep2.lineStyle(1, 0x3a2d4a, 0.6)
-    sep2.beginPath()
-    sep2.moveTo(16, curY)
-    sep2.lineTo(panelW - 16, curY)
-    sep2.strokePath()
-    this.recipePanel.add(sep2)
-    curY += 10
+    curY += 4
+    drawSeparator(curY)
+    curY += 8
 
     // 手順（理由なし、ラベルのみ）
     const stepsTitle = this.add.text(16, curY, 'PROCEDURE', {
-      fontSize: '12px',
+      fontSize: `${bodySize + 2}px`,
       color: '#ff6ec7',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
       letterSpacing: 1,
     })
     this.recipePanel.add(stepsTitle)
-    curY += 22
+    curY += stepsTitle.height + 4
 
     this.recipe.steps.forEach((step, idx) => {
       const isCurrent = idx === this.attempt.currentStepIndex
@@ -370,15 +389,19 @@ export class CounterScene extends Phaser.Scene {
       const prefix = isCurrent ? '▶ ' : isCompleted ? '✓ ' : '  '
 
       const stepText = this.add.text(24, curY, `${prefix}${idx + 1}. ${step.label}`, {
-        fontSize: '12px',
+        fontSize: `${bodySize}px`,
         color: stepColor,
         fontFamily: 'system-ui, sans-serif',
         fontStyle: isCurrent ? 'bold' : 'normal',
+        lineSpacing: 4,
         wordWrap: { width: panelW - 48 },
       })
       this.recipePanel.add(stepText)
-      curY += 22
+      curY += stepText.height + 2
     })
+
+    // 内容の下端がパネル下端（10px の余白を確保）を超えた量を返す
+    return curY - (panelH - 10)
   }
 
   // ────────────────────────────────────────
@@ -391,10 +414,10 @@ export class CounterScene extends Phaser.Scene {
     const safeL = this.state?.safeArea?.left ?? 0
     const safeR = this.state?.safeArea?.right ?? 0
 
-    const panelW = width - safeL - safeR - 380 // レシピパネル分を引く
+    const panelW = width - safeL - safeR - (RECIPE_PANEL_W + 40) // レシピパネル分を引く
     const panelX = safeL + 16
-    const panelY = safeT + 20
-    const panelH = height - safeT - safeB - 80
+    const panelY = safeT + 12
+    const panelH = height - safeT - safeB - 24
 
     this.reactorPanel = this.add.container(panelX, panelY)
     this.reactorPanel.setVisible(false)
@@ -414,7 +437,7 @@ export class CounterScene extends Phaser.Scene {
     this.reactorPanel.add(headerBg)
 
     const headerText = this.add.text(panelW / 2, 20, 'REACTOR', {
-      fontSize: '16px',
+      fontSize: '26px',
       color: '#6effff',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
@@ -423,8 +446,8 @@ export class CounterScene extends Phaser.Scene {
     this.reactorPanel.add(headerText)
 
     // 現在の手順表示
-    const stepAreaY = 52
-    const stepAreaH = 56
+    const stepAreaY = 48
+    const stepAreaH = 68
     const stepBg = this.add.graphics()
     stepBg.fillStyle(0x151028, 0.9)
     stepBg.fillRoundedRect(16, stepAreaY, panelW - 32, stepAreaH, 10)
@@ -433,26 +456,38 @@ export class CounterScene extends Phaser.Scene {
     this.reactorPanel.add(stepBg)
 
     this.stepTitleText = this.add.text(panelW / 2, stepAreaY + stepAreaH / 2, '', {
-      fontSize: '17px',
+      fontSize: '24px',
       color: '#6effff',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
       align: 'center',
+      lineSpacing: 4,
       wordWrap: { width: panelW - 64 },
     }).setOrigin(0.5)
     this.reactorPanel.add(this.stepTitleText)
 
+    // 選択中サマリー（手順表示の下、パネル全幅の帯に2行で表示）
+    this.selectionSummaryText = this.add.text(panelW / 2, 124, '', {
+      fontSize: '24px',
+      color: '#cbd5e1',
+      fontFamily: 'system-ui, sans-serif',
+      align: 'center',
+      lineSpacing: 2,
+      wordWrap: { width: 400 },
+    }).setOrigin(0.5, 0)
+    this.reactorPanel.add(this.selectionSummaryText)
+
     // 材料・操作選択エリア（左右に配置、中央にフラスコ）
-    const choiceTopY = stepAreaY + stepAreaH + 14
-    const colW = 260
-    const rowH = 38
+    const choiceTopY = 196
+    const colW = 250
+    const rowH = 42
     const rowGap = 6
 
     this.materialButtons.clear()
     this.operationButtons.clear()
 
     const matTitle = this.add.text(20, choiceTopY, 'MATERIAL', {
-      fontSize: '12px',
+      fontSize: '26px',
       color: '#ff6ec7',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
@@ -461,7 +496,7 @@ export class CounterScene extends Phaser.Scene {
     this.reactorPanel.add(matTitle)
 
     MATERIAL_OPTIONS.forEach((opt, idx) => {
-      const btnY = choiceTopY + 20 + idx * (rowH + rowGap)
+      const btnY = choiceTopY + 42 + idx * (rowH + rowGap)
       const { container, draw } = this.createChoiceButton(20, btnY, colW, rowH, opt.label, 0xff6ec7, () => {
         if (this.isExecutingStep || this.attempt.currentStepIndex >= this.recipe.steps.length) return
         this.selectedMaterial = opt.id
@@ -473,7 +508,7 @@ export class CounterScene extends Phaser.Scene {
     })
 
     const opTitle = this.add.text(panelW - 20 - colW, choiceTopY, 'OPERATION', {
-      fontSize: '12px',
+      fontSize: '26px',
       color: '#6effff',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
@@ -482,7 +517,7 @@ export class CounterScene extends Phaser.Scene {
     this.reactorPanel.add(opTitle)
 
     OPERATION_OPTIONS.forEach((opt, idx) => {
-      const btnY = choiceTopY + 20 + idx * (rowH + rowGap)
+      const btnY = choiceTopY + 42 + idx * (rowH + rowGap)
       const { container, draw } = this.createChoiceButton(panelW - 20 - colW, btnY, colW, rowH, opt.label, 0x6effff, () => {
         if (this.isExecutingStep || this.attempt.currentStepIndex >= this.recipe.steps.length) return
         this.selectedOperation = opt.id
@@ -497,7 +532,7 @@ export class CounterScene extends Phaser.Scene {
     const vesselW = 110
     const vesselH = 170
     const centerX = panelW / 2
-    const centerY = choiceTopY + 112
+    const centerY = 379
 
     this.vesselContainer = this.add.container(centerX, centerY)
     this.reactorPanel.add(this.vesselContainer)
@@ -527,23 +562,12 @@ export class CounterScene extends Phaser.Scene {
     this.liquidGraphics = this.add.graphics()
     this.vesselContainer.add(this.liquidGraphics)
 
-    // 選択中サマリー（中央フラスコ下）
-    this.selectionSummaryText = this.add.text(centerX, centerY + vesselH / 2 + 22, '', {
-      fontSize: '12px',
-      color: '#cbd5e1',
-      fontFamily: 'system-ui, sans-serif',
-      align: 'center',
-      lineSpacing: 6,
-      wordWrap: { width: 260 },
-    }).setOrigin(0.5, 0)
-    this.reactorPanel.add(this.selectionSummaryText)
-
     // 下部アクションボタン
-    const btnY = panelH - 60
-    this.resetButton = this.createActionButton(20, btnY, 130, 44, 'RESET', '#641b1b', () => this.resetTreatment())
+    const btnY = panelH - 70
+    this.resetButton = this.createActionButton(20, btnY, 150, 56, 'RESET', '#641b1b', () => this.resetTreatment())
     this.reactorPanel.add(this.resetButton)
 
-    this.executeButton = this.createActionButton(panelW - 20 - 260, btnY, 260, 44, 'EXECUTE STEP', '#059669', () => this.executeNextStep())
+    this.executeButton = this.createActionButton(panelW - 20 - 300, btnY, 300, 56, 'EXECUTE STEP', '#059669', () => this.executeNextStep())
     this.reactorPanel.add(this.executeButton)
   }
 
@@ -575,8 +599,8 @@ export class CounterScene extends Phaser.Scene {
     draw(false, false)
     container.add(bg)
 
-    const text = this.add.text(12, h / 2, label, {
-      fontSize: '13px',
+    const text = this.add.text(16, h / 2, label, {
+      fontSize: '24px',
       color: '#e2e8f0',
       fontFamily: 'system-ui, sans-serif',
     }).setOrigin(0, 0.5)
@@ -622,7 +646,7 @@ export class CounterScene extends Phaser.Scene {
     container.add(bg)
 
     const text = this.add.text(w / 2, h / 2, label, {
-      fontSize: '14px',
+      fontSize: '24px',
       color: '#ffffff',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
