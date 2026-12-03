@@ -280,7 +280,7 @@ export class CounterScene extends Phaser.Scene {
     headerBg.fillRoundedRect(0, 0, panelW, 40, { tl: 12, tr: 12, bl: 0, br: 0 })
     this.recipePanel.add(headerBg)
 
-    const headerText = this.add.text(panelW / 2, 20, 'RECIPE', {
+    const headerText = this.add.text(panelW / 2, 20, 'レシピ', {
       fontSize: `${bodySize + 2}px`,
       color: '#ff6ec7',
       fontFamily: 'system-ui, sans-serif',
@@ -345,7 +345,7 @@ export class CounterScene extends Phaser.Scene {
     curY += 8
 
     // 材料
-    const ingredientsTitle = this.add.text(16, curY, 'INGREDIENTS', {
+    const ingredientsTitle = this.add.text(16, curY, '材料一覧', {
       fontSize: `${bodySize + 2}px`,
       color: '#ff6ec7',
       fontFamily: 'system-ui, sans-serif',
@@ -372,7 +372,7 @@ export class CounterScene extends Phaser.Scene {
     curY += 8
 
     // 手順（理由なし、ラベルのみ）
-    const stepsTitle = this.add.text(16, curY, 'PROCEDURE', {
+    const stepsTitle = this.add.text(16, curY, '手順', {
       fontSize: `${bodySize + 2}px`,
       color: '#ff6ec7',
       fontFamily: 'system-ui, sans-serif',
@@ -436,7 +436,7 @@ export class CounterScene extends Phaser.Scene {
     headerBg.fillRoundedRect(0, 0, panelW, 40, { tl: 12, tr: 12, bl: 0, br: 0 })
     this.reactorPanel.add(headerBg)
 
-    const headerText = this.add.text(panelW / 2, 20, 'REACTOR', {
+    const headerText = this.add.text(panelW / 2, 20, '調合', {
       fontSize: '26px',
       color: '#6effff',
       fontFamily: 'system-ui, sans-serif',
@@ -486,7 +486,7 @@ export class CounterScene extends Phaser.Scene {
     this.materialButtons.clear()
     this.operationButtons.clear()
 
-    const matTitle = this.add.text(20, choiceTopY, 'MATERIAL', {
+    const matTitle = this.add.text(20, choiceTopY, '材料', {
       fontSize: '26px',
       color: '#ff6ec7',
       fontFamily: 'system-ui, sans-serif',
@@ -507,7 +507,7 @@ export class CounterScene extends Phaser.Scene {
       this.materialButtons.set(opt.id, { draw })
     })
 
-    const opTitle = this.add.text(panelW - 20 - colW, choiceTopY, 'OPERATION', {
+    const opTitle = this.add.text(panelW - 20 - colW, choiceTopY, '操作', {
       fontSize: '26px',
       color: '#6effff',
       fontFamily: 'system-ui, sans-serif',
@@ -564,10 +564,10 @@ export class CounterScene extends Phaser.Scene {
 
     // 下部アクションボタン
     const btnY = panelH - 70
-    this.resetButton = this.createActionButton(20, btnY, 150, 56, 'RESET', '#641b1b', () => this.resetTreatment())
+    this.resetButton = this.createActionButton(20, btnY, 150, 56, 'やり直し', '#641b1b', () => this.resetTreatment())
     this.reactorPanel.add(this.resetButton)
 
-    this.executeButton = this.createActionButton(panelW - 20 - 300, btnY, 300, 56, 'EXECUTE STEP', '#059669', () => this.executeNextStep())
+    this.executeButton = this.createActionButton(panelW - 20 - 300, btnY, 300, 56, '手順を実行', '#059669', () => this.executeNextStep())
     this.reactorPanel.add(this.executeButton)
   }
 
@@ -942,7 +942,7 @@ export class CounterScene extends Phaser.Scene {
     this.updateRecipePanel()
     this.updateReactorPanel()
 
-    const toast = this.add.text(this.scale.width / 2, this.scale.height / 2, 'RESET', {
+    const toast = this.add.text(this.scale.width / 2, this.scale.height / 2, 'やり直し', {
       fontSize: '28px',
       color: '#f87171',
       fontFamily: 'system-ui, sans-serif',
@@ -975,10 +975,10 @@ export class CounterScene extends Phaser.Scene {
     const isComplete = this.attempt.currentStepIndex >= this.recipe.steps.length
 
     if (isComplete) {
-      this.stepTitleText.setText('ALL STEPS COMPLETE')
+      this.stepTitleText.setText('全手順完了')
       this.stepTitleText.setColor('#4ade80')
     } else if (currentStep) {
-      this.stepTitleText.setText(`STEP ${currentStep.id + 1}: ${currentStep.label}`)
+      this.stepTitleText.setText(`手順${currentStep.id + 1}：${currentStep.label}`)
       this.stepTitleText.setColor('#6effff')
     }
 
@@ -1077,7 +1077,7 @@ export class CounterScene extends Phaser.Scene {
     btn.setAlpha(isReady ? 1 : 0.45)
 
     if (isComplete) {
-      if (text) text.setText('DELIVER')
+      if (text) text.setText('納品する')
       if (bg) {
         bg.clear()
         bg.fillStyle(0x059669, 0.95)
@@ -1086,7 +1086,7 @@ export class CounterScene extends Phaser.Scene {
         bg.strokeRoundedRect(0, 0, btn.width, btn.height, 8)
       }
     } else {
-      if (text) text.setText('EXECUTE STEP')
+      if (text) text.setText('手順を実行')
       if (bg) {
         bg.clear()
         bg.fillStyle(0x059669, 0.85)
