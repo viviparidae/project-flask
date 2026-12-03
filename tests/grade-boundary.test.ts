@@ -23,8 +23,8 @@ const PERFECT_CHOICES: Array<[MaterialId, OperationId]> = [
   ["Phosphoric", "add_standard"],
   ["water", "add_standard"],
   ["none", "heat_warm"],
-  ["none", "wait_standard"],
-  ["none", "filter_standard"],
+  ["none", "soak_standard"],
+  ["none", "filter_careful"],
 ]
 
 describe("グレード境界値（境界・境界+1・境界-1）", () => {
@@ -74,8 +74,8 @@ describe("グレード境界値（境界・境界+1・境界-1）", () => {
       ["Citric", "add_standard"],
       ["water", "add_standard"],
       ["baking_soda", "heat_warm"],
-      ["none", "wait_standard"],
-      ["none", "filter_standard"],
+      ["none", "soak_standard"],
+      ["none", "filter_careful"],
     ])
     expect(executeTreatment(s30, RECIPE_EP01).recipeResult.restorationScore).toBe(30)
     expect(executeTreatment(s30, RECIPE_EP01).fate.grade).toBe("PARTIAL")
@@ -84,8 +84,8 @@ describe("グレード境界値（境界・境界+1・境界-1）", () => {
       ["Phosphoric", "add_strong"],
       ["water", "add_strong"],
       ["none", "heat_hot"],
-      ["none", "wait_standard"],
-      ["none", "filter_standard"],
+      ["none", "soak_standard"],
+      ["none", "filter_careful"],
     ])
     expect(executeTreatment(s25, RECIPE_EP01).recipeResult.restorationScore).toBe(25)
     expect(executeTreatment(s25, RECIPE_EP01).fate.grade).toBe("PARTIAL")

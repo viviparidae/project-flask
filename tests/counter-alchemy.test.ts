@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   MATERIAL_OPTIONS,
-  OPERATION_OPTIONS,
+  VERB_OPTIONS,
+  CONDITION_OPTIONS,
+  ALL_CONDITION_OPTIONS,
   buildStepPlayerParams,
   classifyStepChoice,
   getLiquidColorForMistakes,
+  operationLabel,
+  verbOfOperation,
   type MaterialId,
   type OperationId,
 } from '../src/lib/counterAlchemy'
@@ -42,8 +46,8 @@ const PERFECT_CHOICES: Array<[MaterialId, OperationId]> = [
   ['Phosphoric', 'add_standard'],
   ['water', 'add_standard'],
   ['none', 'heat_warm'],
-  ['none', 'wait_standard'],
-  ['none', 'filter_standard'],
+  ['none', 'soak_standard'],
+  ['none', 'filter_careful'],
 ]
 
 describe('CounterScene 手動調合（材料・操作選択）', () => {
@@ -53,7 +57,18 @@ describe('CounterScene 手動調合（材料・操作選択）', () => {
 
     expect(inRecipe.map((m) => m.id)).toEqual(['Phosphoric', 'water', 'none'])
     expect(outOfRecipe.map((m) => m.id)).toEqual(['HCl', 'Citric', 'baking_soda'])
-    expect(OPERATION_OPTIONS.length).toBeGreaterThanOrEqual(6)
+  })
+
+  it('操作は動詞4種と動詞ごとの条件（計10通り）で構成される', () => {
+    expect(VERB_OPTIONS.map((v) => v.id)).toEqual(['add', 'heat', 'soak', 'filter'])
+    expect(CONDITION_OPTIONS.add.map((c) => c.id)).toEqual(['add_light', 'add_standard', 'add_strong'])
+    expect(CONDITION_OPTIONS.heat.map((c) => c.id)).toEqual(['heat_cold', 'heat_warm', 'heat_hot'])
+    expect(CONDITION_OPTIONS.soak.map((c) => c.id)).toEqual(['soak_quick', 'soak_standard'])
+    expect(CONDITION_OPTIONS.filter.map((c) => c.id)).toEqual(['filter_rough', 'filter_careful'])
+    expect(ALL_CONDITION_OPTIONS.length).toBe(10)
+    expect(verbOfOperation('soak_standard')).toBe('soak')
+    expect(operationLabel('add_standard')).toBe('入れる（標準）')
+    expect(operationLabel('filter_careful')).toBe('濾過する（丁寧に）')
   })
 
   it('全5ステップを正しい材料と操作で実行すると PERFECT になりガルドの反応が PERFECT 分岐になる', () => {
@@ -89,8 +104,8 @@ describe('CounterScene 手動調合（材料・操作選択）', () => {
       ['Phosphoric', 'add_strong'],
       ['water', 'add_standard'],
       ['baking_soda', 'heat_warm'],
-      ['none', 'wait_standard'],
-      ['none', 'filter_standard'],
+      ['none', 'soak_standard'],
+      ['none', 'filter_careful'],
     ]
     const attempt = runSteps(choices)
     expect(attempt.mistakeCount).toBe(2)
@@ -107,8 +122,8 @@ describe('CounterScene 手動調合（材料・操作選択）', () => {
       ['Citric', 'add_standard'],
       ['baking_soda', 'add_standard'],
       ['none', 'heat_hot'],
-      ['none', 'filter_standard'],
-      ['none', 'wait_standard'],
+      ['none', 'filter_careful'],
+      ['none', 'soak_standard'],
     ]
     const attempt = runSteps(choices)
     expect(attempt.mistakeCount).toBe(5)
@@ -142,7 +157,7 @@ describe('重大度分類 classifyStepChoice', () => {
   it('それ以外のミスは major', () => {
     expect(classifyStepChoice(RECIPE_EP01.steps[0], 'Citric', 'add_standard')).toBe('major')
     expect(classifyStepChoice(RECIPE_EP01.steps[2], 'baking_soda', 'heat_warm')).toBe('major')
-    expect(classifyStepChoice(RECIPE_EP01.steps[3], 'none', 'filter_standard')).toBe('major')
+    expect(classifyStepChoice(RECIPE_EP01.steps[3], 'none', 'filter_careful')).toBe('major')
   })
 })
 
@@ -189,8 +204,8 @@ describe('重大度で重み付けしたグレード境界', () => {
       ['HCl', 'add_standard'],
       ['water', 'add_standard'],
       ['none', 'heat_hot'],
-      ['none', 'wait_standard'],
-      ['none', 'filter_standard'],
+      ['none', 'soak_standard'],
+      ['none', 'filter_careful'],
     ]
     expect(scoreOf(choices)).toBe(10)
     expect(gradeOf(choices)).toBe('DAMAGED')
@@ -211,5 +226,61 @@ describe('重大度で重み付けしたグレード境界', () => {
     expect(attempt.mistakeCount).toBe(2)
     expect(attempt.completedSteps[0].severity).toBe('minor')
     expect(attempt.completedSteps[2].severity).toBe('critical')
+  })
+})
+
+describe('動詞×条件のパラメータマッピング buildStepPlayerParams', () => {
+  it('入れる系: 薄め→light / 標準→standard（蒸留水は adjusted）/ 濃いめ→strong', () => {
+    const addStep = RECIPE_EP01.steps[0]
+    const waterStep = RECIPE_EP01.steps[1]
+    expect(buildStepPlayerParams(addStep, 'Phosphoric', 'add_light')).toEqual({ reagent: 'Phosphoric', concentration: 'light' })
+    expect(buildStepPlayerParams(addStep, 'Phosphoric', 'add_standard')).toEqual({ reagent: 'Phosphoric', concentration: 'standard' })
+    expect(buildStepPlayerParams(addStep, 'Phosphoric', 'add_strong')).toEqual({ reagent: 'Phosphoric', concentration: 'strong' })
+    expect(buildStepPlayerParams(waterStep, 'water', 'add_standard')).toEqual({ reagent: 'water', concentration: 'adjusted' })
+  })
+
+  it('加熱系: 低温→cold / 中温→warm / 高温→hot', () => {
+    const heatStep = RECIPE_EP01.steps[2]
+    expect(buildStepPlayerParams(heatStep, 'none', 'heat_cold')).toEqual({ temperature: 'cold' })
+    expect(buildStepPlayerParams(heatStep, 'none', 'heat_warm')).toEqual({ temperature: 'warm' })
+    expect(buildStepPlayerParams(heatStep, 'none', 'heat_hot')).toEqual({ temperature: 'hot' })
+  })
+
+  it('浸透系: 短時間→quick / 標準時間→standard', () => {
+    const waitStep = RECIPE_EP01.steps[3]
+    expect(buildStepPlayerParams(waitStep, 'none', 'soak_quick')).toEqual({ duration: 'quick' })
+    expect(buildStepPlayerParams(waitStep, 'none', 'soak_standard')).toEqual({ duration: 'standard' })
+  })
+
+  it('濾過系: 急いで→rough / 丁寧に→standard', () => {
+    const filterStep = RECIPE_EP01.steps[4]
+    expect(buildStepPlayerParams(filterStep, 'none', 'filter_rough')).toEqual({ filtration: 'rough' })
+    expect(buildStepPlayerParams(filterStep, 'none', 'filter_careful')).toEqual({ filtration: 'standard' })
+  })
+
+  it('非追加ステップへの材料投入は unexpectedReagent として表現される（lib レベルでは引き続き可能）', () => {
+    expect(buildStepPlayerParams(RECIPE_EP01.steps[2], 'baking_soda', 'heat_warm')).toEqual({ unexpectedReagent: 'baking_soda', operation: 'heat_warm' })
+  })
+})
+
+describe('新規の外し条件の重大度', () => {
+  it('正しい材料を薄めで入れるのは minor', () => {
+    expect(classifyStepChoice(RECIPE_EP01.steps[0], 'Phosphoric', 'add_light')).toBe('minor')
+    expect(classifyStepChoice(RECIPE_EP01.steps[1], 'water', 'add_light')).toBe('minor')
+  })
+
+  it('低温・短時間・急いでは major', () => {
+    expect(classifyStepChoice(RECIPE_EP01.steps[2], 'none', 'heat_cold')).toBe('major')
+    expect(classifyStepChoice(RECIPE_EP01.steps[3], 'none', 'soak_quick')).toBe('major')
+    expect(classifyStepChoice(RECIPE_EP01.steps[4], 'none', 'filter_rough')).toBe('major')
+  })
+
+  it('薄め1回もスコア85で PERFECT のまま（濃いめと同じ軽微扱い）', () => {
+    const choices: Array<[MaterialId, OperationId]> = [
+      ['Phosphoric', 'add_light'],
+      ...PERFECT_CHOICES.slice(1),
+    ]
+    expect(scoreOf(choices)).toBe(85)
+    expect(gradeOf(choices)).toBe('PERFECT')
   })
 })

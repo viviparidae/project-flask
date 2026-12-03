@@ -1,20 +1,28 @@
-import type { RecipeStep, StepSeverity } from './recipeEngine'
+import type { RecipeStep, StepSeverity } from "./recipeEngine"
 
 export type MaterialId =
-  | 'Phosphoric'
-  | 'water'
-  | 'HCl'
-  | 'Citric'
-  | 'baking_soda'
-  | 'none'
+  | "Phosphoric"
+  | "water"
+  | "HCl"
+  | "Citric"
+  | "baking_soda"
+  | "none"
 
+/** 操作の第1層：動詞 */
+export type VerbId = "add" | "heat" | "soak" | "filter"
+
+/** 操作の第2層：条件（動詞ごとに属する） */
 export type OperationId =
-  | 'add_standard'
-  | 'add_strong'
-  | 'heat_warm'
-  | 'heat_hot'
-  | 'wait_standard'
-  | 'filter_standard'
+  | "add_light"
+  | "add_standard"
+  | "add_strong"
+  | "heat_cold"
+  | "heat_warm"
+  | "heat_hot"
+  | "soak_quick"
+  | "soak_standard"
+  | "filter_rough"
+  | "filter_careful"
 
 export type MaterialOption = {
   id: MaterialId
@@ -22,31 +30,74 @@ export type MaterialOption = {
   inRecipe: boolean
 }
 
-export type OperationOption = {
+export type VerbOption = {
+  id: VerbId
+  label: string
+}
+
+export type ConditionOption = {
   id: OperationId
+  verb: VerbId
   label: string
 }
 
 export const MATERIAL_OPTIONS: MaterialOption[] = [
-  { id: 'Phosphoric', label: 'リン酸 (H₃PO₄)', inRecipe: true },
-  { id: 'water', label: '蒸留水', inRecipe: true },
-  { id: 'HCl', label: '塩酸 (HCl)', inRecipe: false },
-  { id: 'Citric', label: 'クエン酸', inRecipe: false },
-  { id: 'baking_soda', label: '重曹（炭酸水素Na）', inRecipe: false },
-  { id: 'none', label: 'なし（追加しない）', inRecipe: true },
+  { id: "Phosphoric", label: "リン酸 (H₃PO₄)", inRecipe: true },
+  { id: "water", label: "蒸留水", inRecipe: true },
+  { id: "HCl", label: "塩酸 (HCl)", inRecipe: false },
+  { id: "Citric", label: "クエン酸", inRecipe: false },
+  { id: "baking_soda", label: "重曹（炭酸水素Na）", inRecipe: false },
+  { id: "none", label: "なし（追加しない）", inRecipe: true },
 ]
 
-export const OPERATION_OPTIONS: OperationOption[] = [
-  { id: 'add_standard', label: '入れる（標準）' },
-  { id: 'add_strong', label: '入れる（濃め）' },
-  { id: 'heat_warm', label: '加熱する（中温）' },
-  { id: 'heat_hot', label: '加熱する（高温）' },
-  { id: 'wait_standard', label: '混ぜる・浸透' },
-  { id: 'filter_standard', label: '濾過する' },
+export const VERB_OPTIONS: VerbOption[] = [
+  { id: "add", label: "入れる" },
+  { id: "heat", label: "加熱する" },
+  { id: "soak", label: "浸透させる" },
+  { id: "filter", label: "濾過する" },
 ]
+
+export const CONDITION_OPTIONS: Record<VerbId, ConditionOption[]> = {
+  add: [
+    { id: "add_light", verb: "add", label: "薄め" },
+    { id: "add_standard", verb: "add", label: "標準" },
+    { id: "add_strong", verb: "add", label: "濃いめ" },
+  ],
+  heat: [
+    { id: "heat_cold", verb: "heat", label: "低温" },
+    { id: "heat_warm", verb: "heat", label: "中温" },
+    { id: "heat_hot", verb: "heat", label: "高温" },
+  ],
+  soak: [
+    { id: "soak_quick", verb: "soak", label: "短時間" },
+    { id: "soak_standard", verb: "soak", label: "標準時間" },
+  ],
+  filter: [
+    { id: "filter_rough", verb: "filter", label: "急いで" },
+    { id: "filter_careful", verb: "filter", label: "丁寧に" },
+  ],
+}
+
+export const ALL_CONDITION_OPTIONS: ConditionOption[] = [
+  ...CONDITION_OPTIONS.add,
+  ...CONDITION_OPTIONS.heat,
+  ...CONDITION_OPTIONS.soak,
+  ...CONDITION_OPTIONS.filter,
+]
+
+export function verbOfOperation(operation: OperationId): VerbId {
+  return ALL_CONDITION_OPTIONS.find((o) => o.id === operation)!.verb
+}
+
+/** サマリー表示用の結合ラベル（例: 入れる（標準）） */
+export function operationLabel(operation: OperationId): string {
+  const cond = ALL_CONDITION_OPTIONS.find((o) => o.id === operation)!
+  const verb = VERB_OPTIONS.find((v) => v.id === cond.verb)!
+  return `${verb.label}（${cond.label}）`
+}
 
 /**
- * プレイヤーが選択した材料と操作を recipeEngine.executeStep 用のパラメータへ変換する。
+ * プレイヤーが選択した材料と操作（動詞＋条件）を recipeEngine.executeStep 用のパラメータへ変換する。
  * レシピ外材料や不要な材料の投入、操作・条件の誤りは不正解パラメータとして表現する。
  */
 export function buildStepPlayerParams(
@@ -54,32 +105,42 @@ export function buildStepPlayerParams(
   material: MaterialId,
   operation: OperationId,
 ): Record<string, string> {
-  if (step.actionType === 'add_reagent') {
-    if (operation === 'add_standard') {
-      // 蒸留水ステップの正解パラメータ concentration: 'adjusted' に対応
-      const concentration = material === 'water' ? 'adjusted' : 'standard'
-      return { reagent: material, concentration }
+  if (step.actionType === "add_reagent") {
+    switch (operation) {
+      case "add_standard": {
+        // 蒸留水ステップの正解パラメータ concentration: "adjusted" に対応
+        const concentration = material === "water" ? "adjusted" : "standard"
+        return { reagent: material, concentration }
+      }
+      case "add_strong":
+        return { reagent: material, concentration: "strong" }
+      case "add_light":
+        return { reagent: material, concentration: "light" }
+      default:
+        return { reagent: material, operation }
     }
-    if (operation === 'add_strong') {
-      return { reagent: material, concentration: 'strong' }
-    }
-    return { reagent: material, operation }
   }
 
-  // heat / wait / filter ステップでは材料を追加しない（'none'）のが正解
-  if (material !== 'none') {
+  // heat / wait / filter ステップでは材料を追加しない（"none"）のが正解
+  if (material !== "none") {
     return { unexpectedReagent: material, operation }
   }
 
   switch (operation) {
-    case 'heat_warm':
-      return { temperature: 'warm' }
-    case 'heat_hot':
-      return { temperature: 'hot' }
-    case 'wait_standard':
-      return { duration: 'standard' }
-    case 'filter_standard':
-      return { filtration: 'standard' }
+    case "heat_cold":
+      return { temperature: "cold" }
+    case "heat_warm":
+      return { temperature: "warm" }
+    case "heat_hot":
+      return { temperature: "hot" }
+    case "soak_quick":
+      return { duration: "quick" }
+    case "soak_standard":
+      return { duration: "standard" }
+    case "filter_rough":
+      return { filtration: "rough" }
+    case "filter_careful":
+      return { filtration: "standard" }
     default:
       return { operation }
   }
@@ -88,7 +149,7 @@ export function buildStepPlayerParams(
 /**
  * プレイヤーの選択を重大度に分類する。
  * - correct: 正解パラメータと一致
- * - minor: 正しい材料を「濃いめ」で入れただけの軽微な逸脱
+ * - minor: 正しい材料を「濃いめ」または「薄め」で入れただけの軽微な逸脱（濃度が1段ずれただけ）
  * - critical: 塩酸の使用、または高温加熱（依頼時の警告に反する危険なミス）
  * - major: それ以外のミス
  */
@@ -101,16 +162,16 @@ export function classifyStepChoice(
   const isCorrect = Object.entries(step.correctParams).every(
     ([key, expected]) => params[key] === expected,
   )
-  if (isCorrect) return 'correct'
-  if (material === 'HCl' || operation === 'heat_hot') return 'critical'
+  if (isCorrect) return "correct"
+  if (material === "HCl" || operation === "heat_hot") return "critical"
   if (
-    step.actionType === 'add_reagent' &&
-    operation === 'add_strong' &&
+    step.actionType === "add_reagent" &&
+    (operation === "add_strong" || operation === "add_light") &&
     material === step.correctParams.reagent
   ) {
-    return 'minor'
+    return "minor"
   }
-  return 'major'
+  return "major"
 }
 
 /** 内部のミス数に応じたフラスコ液体の色（画面に品質文字は出さない） */

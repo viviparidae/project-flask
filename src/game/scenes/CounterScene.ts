@@ -18,12 +18,16 @@ import {
 } from '../../lib/dialogueEngine'
 import {
   MATERIAL_OPTIONS,
-  OPERATION_OPTIONS,
+  VERB_OPTIONS,
+  CONDITION_OPTIONS,
+  ALL_CONDITION_OPTIONS,
   buildStepPlayerParams,
   classifyStepChoice,
   getLiquidColorForMistakes,
+  operationLabel,
   type MaterialId,
   type OperationId,
+  type VerbId,
 } from '../../lib/counterAlchemy'
 
 // ────────────────────────────────────────
@@ -63,6 +67,7 @@ export class CounterScene extends Phaser.Scene {
   private treatmentResult!: TreatmentResult
   private isTyping = false
   private selectedMaterial: MaterialId | null = null
+  private selectedVerb: VerbId | null = null
   private selectedOperation: OperationId | null = null
   private isExecutingStep = false
 
@@ -85,8 +90,10 @@ export class CounterScene extends Phaser.Scene {
   private liquidGraphics!: Phaser.GameObjects.Graphics
   private stepTitleText!: Phaser.GameObjects.Text
   private selectionSummaryText!: Phaser.GameObjects.Text
-  private materialButtons = new Map<MaterialId, { draw: (selected: boolean, hover: boolean) => void }>()
-  private operationButtons = new Map<OperationId, { draw: (selected: boolean, hover: boolean) => void }>()
+  private materialButtons = new Map<MaterialId, { container: Phaser.GameObjects.Container; draw: (selected: boolean, hover: boolean) => void }>()
+  private verbButtons = new Map<VerbId, { draw: (selected: boolean, hover: boolean) => void }>()
+  private conditionButtons = new Map<OperationId, { container: Phaser.GameObjects.Container; draw: (selected: boolean, hover: boolean) => void }>()
+  private conditionHintText?: Phaser.GameObjects.Text
   private executeButton!: Phaser.GameObjects.Container
   private resetButton!: Phaser.GameObjects.Container
   private bubbles: { x: number; y: number; r: number; speed: number; alpha: number }[] = []
@@ -107,6 +114,7 @@ export class CounterScene extends Phaser.Scene {
     this.revisitShown = false
     this.revisitHasGald = true
     this.selectedMaterial = null
+    this.selectedVerb = null
     this.selectedOperation = null
     this.isExecutingStep = false
   }
@@ -466,27 +474,49 @@ export class CounterScene extends Phaser.Scene {
     }).setOrigin(0.5)
     this.reactorPanel.add(this.stepTitleText)
 
-    // 選択中サマリー（手順表示の下、パネル全幅の帯に2行で表示）
-    this.selectionSummaryText = this.add.text(panelW / 2, 124, '', {
-      fontSize: '24px',
-      color: '#cbd5e1',
-      fontFamily: 'system-ui, sans-serif',
-      align: 'center',
-      lineSpacing: 2,
-      wordWrap: { width: 400 },
-    }).setOrigin(0.5, 0)
-    this.reactorPanel.add(this.selectionSummaryText)
-
-    // 材料・操作選択エリア（左右に配置、中央にフラスコ）
-    const choiceTopY = 196
-    const colW = 250
+    // ── 選択エリア（上から 操作 → 材料 → 条件 の順に選ぶ） ──
     const rowH = 42
     const rowGap = 6
 
     this.materialButtons.clear()
-    this.operationButtons.clear()
+    this.verbButtons.clear()
+    this.conditionButtons.clear()
 
-    const matTitle = this.add.text(20, choiceTopY, '材料', {
+    // 第1層：操作（動詞）— 横一列
+    const verbTitle = this.add.text(20, 124, '操作', {
+      fontSize: '26px',
+      color: '#6effff',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+      letterSpacing: 1,
+    })
+    this.reactorPanel.add(verbTitle)
+
+    const verbLayout: Array<{ x: number; w: number }> = [
+      { x: 20, w: 128 },
+      { x: 154, w: 152 },
+      { x: 312, w: 176 },
+      { x: 494, w: 152 },
+    ]
+    VERB_OPTIONS.forEach((opt, idx) => {
+      const { x, w } = verbLayout[idx]
+      const { container, draw } = this.createChoiceButton(x, 156, w, rowH, opt.label, 0x6effff, () => {
+        if (this.isExecutingStep || this.attempt.currentStepIndex >= this.recipe.steps.length) return
+        if (this.selectedVerb !== opt.id) {
+          this.selectedVerb = opt.id
+          // 動詞を変えたら条件はリセット。「入れる」以外では材料も解除する
+          this.selectedOperation = null
+          if (opt.id !== 'add') this.selectedMaterial = null
+        }
+        this.refreshChoiceButtons()
+        this.updateActionButton()
+      })
+      this.reactorPanel.add(container)
+      this.verbButtons.set(opt.id, { draw })
+    })
+
+    // 第2層：材料（2列×3行）— 動詞が「入れる」のときだけ選択可能
+    const matTitle = this.add.text(20, 206, '材料', {
       fontSize: '26px',
       color: '#ff6ec7',
       fontFamily: 'system-ui, sans-serif',
@@ -496,43 +526,66 @@ export class CounterScene extends Phaser.Scene {
     this.reactorPanel.add(matTitle)
 
     MATERIAL_OPTIONS.forEach((opt, idx) => {
-      const btnY = choiceTopY + 42 + idx * (rowH + rowGap)
-      const { container, draw } = this.createChoiceButton(20, btnY, colW, rowH, opt.label, 0xff6ec7, () => {
+      const colX = idx % 2 === 0 ? 20 : 278
+      const btnY = 238 + Math.floor(idx / 2) * (rowH + rowGap)
+      const { container, draw } = this.createChoiceButton(colX, btnY, 250, rowH, opt.label, 0xff6ec7, () => {
         if (this.isExecutingStep || this.attempt.currentStepIndex >= this.recipe.steps.length) return
+        if (this.selectedVerb !== 'add') return
         this.selectedMaterial = opt.id
         this.refreshChoiceButtons()
         this.updateActionButton()
       })
       this.reactorPanel.add(container)
-      this.materialButtons.set(opt.id, { draw })
+      this.materialButtons.set(opt.id, { container, draw })
     })
 
-    const opTitle = this.add.text(panelW - 20 - colW, choiceTopY, '操作', {
+    // 第3層：条件 — 選んだ動詞の条件だけを表示する
+    const condTitle = this.add.text(20, 386, '条件', {
       fontSize: '26px',
       color: '#6effff',
       fontFamily: 'system-ui, sans-serif',
       fontStyle: 'bold',
       letterSpacing: 1,
     })
-    this.reactorPanel.add(opTitle)
+    this.reactorPanel.add(condTitle)
 
-    OPERATION_OPTIONS.forEach((opt, idx) => {
-      const btnY = choiceTopY + 42 + idx * (rowH + rowGap)
-      const { container, draw } = this.createChoiceButton(panelW - 20 - colW, btnY, colW, rowH, opt.label, 0x6effff, () => {
+    this.conditionHintText = this.add.text(20, 426, '操作を選ぶと条件が表示されます', {
+      fontSize: '20px',
+      color: '#64748b',
+      fontFamily: 'system-ui, sans-serif',
+    })
+    this.reactorPanel.add(this.conditionHintText)
+
+    ALL_CONDITION_OPTIONS.forEach((opt) => {
+      const slot = CONDITION_OPTIONS[opt.verb].findIndex((o) => o.id === opt.id)
+      const btnX = 20 + slot * 158
+      const { container, draw } = this.createChoiceButton(btnX, 418, 150, rowH, opt.label, 0x6effff, () => {
         if (this.isExecutingStep || this.attempt.currentStepIndex >= this.recipe.steps.length) return
         this.selectedOperation = opt.id
         this.refreshChoiceButtons()
         this.updateActionButton()
       })
+      container.setVisible(false)
       this.reactorPanel.add(container)
-      this.operationButtons.set(opt.id, { draw })
+      this.conditionButtons.set(opt.id, { container, draw })
     })
+
+    // 選択中サマリー（条件エリアの下、パネル全幅の帯に2行で表示）
+    this.selectionSummaryText = this.add.text(panelW / 2, 466, '', {
+      fontSize: '24px',
+      color: '#cbd5e1',
+      fontFamily: 'system-ui, sans-serif',
+      align: 'center',
+      lineSpacing: 2,
+      wordWrap: { width: 400 },
+    }).setOrigin(0.5, 0)
+    this.reactorPanel.add(this.selectionSummaryText)
 
     // フラスコ / シェイカー（中央）
     const vesselW = 110
     const vesselH = 170
-    const centerX = panelW / 2
-    const centerY = 379
+    const centerX = panelW - 75
+    const centerY = 306
 
     this.vesselContainer = this.add.container(centerX, centerY)
     this.reactorPanel.add(this.vesselContainer)
@@ -619,14 +672,31 @@ export class CounterScene extends Phaser.Scene {
   }
 
   private refreshChoiceButtons() {
+    // 材料は動詞が「入れる」のときだけ有効。それ以外は淡く表示して選べない
+    const materialEnabled = this.selectedVerb === 'add'
     this.materialButtons.forEach((btn, id) => {
-      btn.draw(this.selectedMaterial === id, false)
+      btn.container.setAlpha(materialEnabled ? 1 : 0.35)
+      btn.draw(materialEnabled && this.selectedMaterial === id, false)
     })
-    this.operationButtons.forEach((btn, id) => {
+    this.verbButtons.forEach((btn, id) => {
+      btn.draw(this.selectedVerb === id, false)
+    })
+    this.conditionButtons.forEach((btn, id) => {
+      const cond = ALL_CONDITION_OPTIONS.find((o) => o.id === id)!
+      btn.container.setVisible(this.selectedVerb !== null && cond.verb === this.selectedVerb)
       btn.draw(this.selectedOperation === id, false)
     })
-    const matLabel = MATERIAL_OPTIONS.find((m) => m.id === this.selectedMaterial)?.label ?? '未選択'
-    const opLabel = OPERATION_OPTIONS.find((o) => o.id === this.selectedOperation)?.label ?? '未選択'
+    if (this.conditionHintText) {
+      this.conditionHintText.setVisible(this.selectedVerb === null)
+    }
+    const matLabel = this.selectedVerb === 'add'
+      ? (MATERIAL_OPTIONS.find((m) => m.id === this.selectedMaterial)?.label ?? '未選択')
+      : '追加しない'
+    const opLabel = this.selectedOperation
+      ? operationLabel(this.selectedOperation)
+      : this.selectedVerb
+        ? `${VERB_OPTIONS.find((v) => v.id === this.selectedVerb)!.label}（条件未選択）`
+        : '未選択'
     this.selectionSummaryText.setText(`材料: ${matLabel}\n操作: ${opLabel}`)
   }
 
@@ -882,19 +952,25 @@ export class CounterScene extends Phaser.Scene {
       return
     }
 
-    if (this.selectedMaterial === null || this.selectedOperation === null) {
+    if (this.selectedVerb === null || this.selectedOperation === null) {
       return
     }
+    if (this.selectedVerb === 'add' && this.selectedMaterial === null) {
+      return
+    }
+
+    // 材料を使うのは動詞が「入れる」のときだけ。それ以外は自動で「追加しない」
+    const effectiveMaterial: MaterialId = this.selectedVerb === 'add' ? this.selectedMaterial! : 'none'
 
     const currentStep = this.recipe.steps[this.attempt.currentStepIndex]
     const playerParams = buildStepPlayerParams(
       currentStep,
-      this.selectedMaterial,
+      effectiveMaterial,
       this.selectedOperation,
     )
     const severity = classifyStepChoice(
       currentStep,
-      this.selectedMaterial,
+      effectiveMaterial,
       this.selectedOperation,
     )
 
@@ -913,6 +989,7 @@ export class CounterScene extends Phaser.Scene {
         this.vesselContainer.x = baseVesselX
         this.attempt = executeStep(this.recipe, this.attempt, playerParams, severity)
         this.selectedMaterial = null
+        this.selectedVerb = null
         this.selectedOperation = null
         this.isExecutingStep = false
         this.updateRecipePanel()
@@ -937,6 +1014,7 @@ export class CounterScene extends Phaser.Scene {
     this.tweens.killTweensOf(this.vesselContainer)
     this.attempt = createEmptyAttempt()
     this.selectedMaterial = null
+    this.selectedVerb = null
     this.selectedOperation = null
     this.isExecutingStep = false
     this.updateRecipePanel()
@@ -1067,7 +1145,11 @@ export class CounterScene extends Phaser.Scene {
 
   private updateActionButton() {
     const isComplete = this.attempt.currentStepIndex >= this.recipe.steps.length
-    const isReady = isComplete || (this.selectedMaterial !== null && this.selectedOperation !== null)
+    const isReady = isComplete || (
+      this.selectedVerb !== null &&
+      this.selectedOperation !== null &&
+      (this.selectedVerb !== 'add' || this.selectedMaterial !== null)
+    )
     const btn = this.executeButton
     if (!btn) return
 
