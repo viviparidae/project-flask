@@ -6946,13 +6946,13 @@ Fe₃O₄とFeCl₂の複合構造。
 酢酸緩衝液でpH 4〜5に保ちながら媒染しないと、
 アルミニウムイオンがうまく働かず、色素が流出してしまう。`,mood:"analytical",nextNodeId:"s05b"},s05b:{id:"s05b",speaker:"narrator",speakerName:"——",text:`温度も問題だ。
 沸騰させればカルタミンは分解してしまう。
-60〜70℃——それが限界だ。`,mood:"analytical",nextNodeId:"s06"},s06:{id:"s06",speaker:"nara",speakerName:"ナーラ",text:`「pH……緩衝液……温度管理……。
-わたし、適当に煮てただけでした。
+60〜70℃——それが限界だ。`,mood:"analytical",nextNodeId:"s06"},s06:{id:"s06",speaker:"nara",speakerName:"ナーラ",text:`「酸い具合に、火加減……。
+わたし、ただ適当に煮てただけでした。
 もう一度、ちゃんとやらせてください！」`,mood:"hopeful",nextNodeId:"s07"},s07:{id:"s07",speaker:"nara",speakerName:"ナーラ",text:`「この布、町一番の仕立屋への納品分なんです。
 初めて任された、大事な仕事で……。
 失敗したら、もう仕事をもらえなくて。」`,mood:"sad",nextNodeId:"s08"},s08:{id:"s08",speaker:"錬金術師",speakerName:"（錬金術師）",text:`——大丈夫だ。色素も布も、まだ死んでいない。
 
-pHと温度を正しく管理すれば、媒染はやり直せる。`,mood:"analytical",nextNodeId:"s09"},s09:{id:"s09",speaker:"nara",speakerName:"ナーラ",text:`「本当ですか……！
+液の酸い具合と火加減さえ外さなければ、媒染はやり直せる。`,mood:"analytical",nextNodeId:"s09"},s09:{id:"s09",speaker:"nara",speakerName:"ナーラ",text:`「本当ですか……！
 お願いします。わたし、横でしっかり見ていますから！」`,mood:"hopeful",nextNodeId:"s10"},s10:{id:"s10",speaker:"narrator",speakerName:"——",text:`「わかりました。レシピ通りに媒染処理をしましょう。」
 
 ナーラは真剣な眼差しで、こちらの手元を見守る。
@@ -6962,7 +6962,7 @@ pHと温度を正しく管理すれば、媒染はやり直せる。`,mood:"anal
 震える手で、布を光にかざす。
 鮮やかな紅が、絹全体に均一に定着している。
 
-「……すごい。本当に、すごい……！」`,mood:"grateful",nextNodeId:"pd02"},pd02:{id:"pd02",speaker:"nara",speakerName:"ナーラ",text:`「pH緩衝液と温度管理……これが正解だったんですね。
+「……すごい。本当に、すごい……！」`,mood:"grateful",nextNodeId:"pd02"},pd02:{id:"pd02",speaker:"nara",speakerName:"ナーラ",text:`「酢で酸い具合を保って、火加減もぴたりと……。これが正解だったんですね。
 師匠にも、これで胸を張って報告できます。
 本当にありがとうございました！」`,mood:"grateful",nextNodeId:"pd03"},pd03:{id:"pd03",speaker:"narrator",speakerName:"——",text:`ナーラは報酬を置き、大切そうに布を包んで駆けていった。
 
@@ -6975,7 +6975,7 @@ pHと温度を正しく管理すれば、媒染はやり直せる。`,mood:"anal
 これなら、なんとかなりそうです。」
 
 わずかな濃淡は残るが、実用には十分な仕上がりだ。`,mood:"hopeful",nextNodeId:"pd02"},pd02:{id:"pd02",speaker:"nara",speakerName:"ナーラ",text:`「完璧じゃないですけど……これで納品できます。
-温度管理、もう少し厳密にやれば完璧だった。
+火加減、もう少しだけ丁寧にやれば完璧でしたね。
 勉強になりました。」`,mood:"grateful",nextNodeId:"pd03"},pd03:{id:"pd03",speaker:"narrator",speakerName:"——",text:`ナーラは報酬を払い、布を丁寧に畳んだ。
 
 「また来ます。次は失敗しないでみせますから。」
@@ -6985,14 +6985,14 @@ pHと温度を正しく管理すれば、媒染はやり直せる。`,mood:"anal
 「まだ、色落ちしそうな部分がありますね……。
 媒染剤の量か、温度が足りなかったのか。
 これじゃ、洗濯したら色が抜けちゃう。」`,mood:"disappointed",nextNodeId:"pd02"},pd02:{id:"pd02",speaker:"nara",speakerName:"ナーラ",text:`「もう一回、やり直せますか？
-今度は自分で温度計見ながらやりますから。
+今度は自分で湯加減を見ながらやりますから。
 ……よろしくお願いします。」`,mood:"tense",nextNodeId:"pd03"},pd03:{id:"pd03",speaker:"narrator",speakerName:"——",text:`ナーラは渋々報酬を払い、布を抱えて戻っていった。
 
 その足取りには、悔しさと、まだ諦めきれない思いが混ざっていた。`,mood:"neutral",nextNodeId:null}},DAMAGED:{pd01:{id:"pd01",speaker:"nara",speakerName:"ナーラ",text:`布を見た瞬間、ナーラの顔から血の気が引いた。
 
 「何これ……！ 色が完全に飛んでる！
 真っ白じゃない……茶色く変色してる……！
-これじゃ、高かった絹が無駄になる！」`,mood:"angry",nextNodeId:"pd02"},pd02:{id:"pd02",speaker:"nara",speakerName:"ナーラ",text:`「沸騰させたんですか！？ カルタミンが熱で分解したんだ！
+これじゃ、高かった絹が無駄になる！」`,mood:"angry",nextNodeId:"pd02"},pd02:{id:"pd02",speaker:"nara",speakerName:"ナーラ",text:`「沸騰させたんですか！？ ベニバナの赤は熱に弱いんです、煮えたぎらせたら色が死んじゃう！
 媒染以前に、色素そのものが死んでる！
 これ、弁償してもらえますか！？」`,mood:"angry",nextNodeId:"pd03"},pd03:{id:"pd03",speaker:"narrator",speakerName:"——",text:`ナーラは報酬を置かず、震える手で布を抱えた。
 「……納品先に、謝りに行かなきゃ。」
