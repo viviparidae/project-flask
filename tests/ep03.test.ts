@@ -190,7 +190,7 @@ describe('EP03 本編会話の構成', () => {
   })
 
   it('会話テキストが途中で切れていない（主要ノードの文末を固定）', () => {
-    expect(ep03Story.s10b.text.trimEnd().endsWith('ハンスは息を呑む。')).toBe(true)
+    expect(ep03Story.s10b.text.trimEnd().endsWith('ハンスは息を呑んだ。')).toBe(true)
     expect(ep03Story.s05.text).toContain('硫化鉄、FeS')
     const perfect = getPostDeliveryNodes('PERFECT', 'ep03')
     expect(perfect.pd11.text).toContain('知りたければ、ここで見ていけ')
@@ -233,5 +233,66 @@ describe('エピソードレジストリ (Ep.3)', () => {
     expect(ep03.characterTexture).toBe('char-hans')
     expect(ep03.clientName).toBe('ハンス')
     expect(EPISODES.ep03).toBe(ep03)
+  })
+})
+
+describe('台詞の整合性（根拠のない言及をしない）', () => {
+  it('s02 でハンスが名乗り、レオの名も紹介される（名前の根拠）', () => {
+    expect(ep03Story.s02.text).toContain('俺は鍛冶職人のハンス')
+    expect(ep03Story.s02.text).toContain('この小僧レオ')
+  })
+
+  it('s09 のレオは、実際に語られた「鉄と硫黄」を引く（粉の話は誰もしていない）', () => {
+    expect(ep03Story.s09.text).toContain('鉄と硫黄がくっついて石になる？')
+    expect(ep03Story.s09.text).not.toContain('粉と粉')
+  })
+
+  it('主人公はレオの挑発を取り合わず、依頼人ハンスに向けて実演を始める', () => {
+    expect(ep03Story.s10.text).toContain('ハンス、見ていてくれ')
+    expect(ep03Story.s10b.text).toContain('少年は取り合わない')
+  })
+
+  it('DAMAGED の納品後は6ノードで、末尾 pd06 が錬金術師の誘いになる', () => {
+    const nodes = getPostDeliveryNodes('DAMAGED', 'ep03')
+    expect(Object.keys(nodes)).toHaveLength(6)
+    const visited: DialogueNode[] = []
+    let current: DialogueNode | undefined = nodes.pd01
+    while (current) {
+      visited.push(current)
+      current = current.nextNodeId ? nodes[current.nextNodeId] : undefined
+    }
+    expect(visited).toHaveLength(6)
+    expect(visited[visited.length - 1].id).toBe('pd06')
+    expect(nodes.pd05.speaker).toBe('narrator')
+    expect(nodes.pd06.speaker).toBe('錬金術師')
+    expect(nodes.pd06.text).toContain('飯と寝床くらいはある')
+    expect(nodes.pd06.nextNodeId).toBeNull()
+  })
+
+  it('Ep.3 の地の文（一人称の語り）に「主人公」は現れない', () => {
+    const all: Array<Record<string, DialogueNode>> = [
+      ep03Story,
+      ...['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED'].map((g) => getPostDeliveryNodes(g, 'ep03')),
+    ]
+    for (const set of all) {
+      for (const node of Object.values(set)) {
+        if (node.speaker === 'narrator') {
+          expect(node.text, `${node.id} の地の文`).not.toContain('主人公')
+        }
+      }
+    }
+  })
+
+  it('Ep.1 の結末は「来たときよりも」で、初対面では言えない「いつもより」を使わない', () => {
+    const nodes = getPostDeliveryNodes('PERFECT', 'ep01')
+    const visited: DialogueNode[] = []
+    let current: DialogueNode | undefined = nodes.pd01
+    while (current) {
+      visited.push(current)
+      current = current.nextNodeId ? nodes[current.nextNodeId] : undefined
+    }
+    const last = visited[visited.length - 1]
+    expect(last.text).toContain('来たときよりもずっと軽やかに見えた')
+    expect(last.text).not.toContain('いつもより')
   })
 })
