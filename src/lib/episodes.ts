@@ -119,6 +119,11 @@ export interface EndScreenButtonDef {
 
 const EPISODE_ORDER: EpisodeId[] = ['ep01', 'ep02', 'ep03']
 
+/** エピソードの日ラベル（例：'2日目'）。会話ログの区切りなどに使う */
+export function getEpisodeDayLabel(episodeId: EpisodeId): string {
+  return `${EPISODE_ORDER.indexOf(episodeId) + 1}日目`
+}
+
 /** 終了画面のタイトル（最終話は「プロトタイプ終了」、それ以外は「N日目 終了」） */
 export function getEndScreenTitle(episodeId: EpisodeId): string {
   const index = EPISODE_ORDER.indexOf(episodeId)

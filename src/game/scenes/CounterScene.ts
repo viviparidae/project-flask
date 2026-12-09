@@ -13,7 +13,16 @@ import {
   getInitialPostDeliveryNodeId,
   initialDialogueState,
 } from '../../lib/dialogueEngine'
-import { EPISODES, GAME_TITLE_LABEL, getEpisode, getEndScreenButtons, getEndScreenButtonLayout, getEndScreenTitle, getTitleScreenButtonLayout, portraitTextureForNode, END_SCREEN_INPUT_LOCKOUT_MS, isEndScreenInputLocked, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
+import { EPISODES, GAME_TITLE_LABEL, getEpisode, getEpisodeDayLabel, getEndScreenButtons, getEndScreenButtonLayout, getEndScreenTitle, getTitleScreenButtonLayout, portraitTextureForNode, END_SCREEN_INPUT_LOCKOUT_MS, isEndScreenInputLocked, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
+import {
+  appendLogLine,
+  appendLogSeparator,
+  clampLogScroll,
+  createDialogueLog,
+  formatLogEntry,
+  getLogMaxScroll,
+  type DialogueLog,
+} from '../../lib/dialogueLog'
 import {
   VERB_OPTIONS,
   CONDITION_OPTIONS,
@@ -75,6 +84,25 @@ export class CounterScene extends Phaser.Scene {
   private isExecutingStep = false
   private endScreenShownAt = 0
 
+  // 会話ログ（ページセッション中は保持する。init では消さない）
+  private dialogueLog: DialogueLog = createDialogueLog()
+  private logOpen = false
+  private logButton?: Phaser.GameObjects.Container
+  private logOverlay?: Phaser.GameObjects.Container
+  private logContent?: Phaser.GameObjects.Container
+  private logMaskGfx?: Phaser.GameObjects.Graphics
+  private logScrollbar?: Phaser.GameObjects.Graphics
+  private logScrollY = 0
+  private logContentHeight = 0
+  private logViewX = 0
+  private logViewY = 0
+  private logViewW = 0
+  private logViewH = 0
+  private logDragging = false
+  private logDragStartY = 0
+  private logDragStartScroll = 0
+  private typewriterTimer?: Phaser.Time.TimerEvent
+
   // UI 参照
   private bgImage!: Phaser.GameObjects.Image
   private characterContainer!: Phaser.GameObjects.Container
@@ -118,6 +146,18 @@ export class CounterScene extends Phaser.Scene {
     this.episodeId = this.episode.id
     this.portraitTexture = this.episode.characterTexture
     this.recipe = this.episode.recipe
+    // エピソード開始時は会話ログに日の区切りを差し込む。
+    // ログ本体はページセッション中保持するのでここでは消さない。
+    // （タイトル画面への遷移では episodeId が未指定のため差し込まない）
+    if (data?.episodeId) {
+      appendLogSeparator(this.dialogueLog, `―― ${getEpisodeDayLabel(this.episodeId)} ――`)
+    }
+    this.logOpen = false
+    this.logDragging = false
+    this.logOverlay = undefined
+    this.logContent = undefined
+    this.logScrollbar = undefined
+    this.logMaskGfx = undefined
     // 初期化
     this.phase = data?.episodeId ? 'dialogue' : 'title'
     this.dialogueState = { ...initialDialogueState }
@@ -190,6 +230,10 @@ export class CounterScene extends Phaser.Scene {
     this.nextButton = this.createNextButton()
     this.positionNextButton()
 
+    // ログボタン（右上、会話フェーズのみ表示）
+    this.logButton = this.createLogButton()
+    this.updateLogButtonVisibility()
+
     // レシピパネル（初期非表示）
     this.createRecipePanel()
 
@@ -213,6 +257,12 @@ export class CounterScene extends Phaser.Scene {
     // キーボードショートカット
     this.input.keyboard?.on('keydown-SPACE', () => this.handlePointerDown())
     this.input.keyboard?.on('keydown-ENTER', () => this.handlePointerDown())
+
+    // 会話ログのスクロール入力（ログ表示中のみ有効）
+    this.input.on('wheel', this.onLogWheel, this)
+    this.input.on('pointerdown', this.onLogDragStart, this)
+    this.input.on('pointermove', this.onLogDragMove, this)
+    this.input.on('pointerup', this.onLogDragEnd, this)
   }
 
   // ────────────────────────────────────────
@@ -262,6 +312,251 @@ export class CounterScene extends Phaser.Scene {
     const safeR = this.state?.safeArea?.right ?? 0
     // テキストウィンドウの右下の内側に収める (ウィンドウ右端 -56, 下端 -14 が基準)
     this.nextButton.setPosition(width - safeR - 142, height - safeB - 48)
+  }
+
+  // ────────────────────────────────────────
+  // 会話ログ（バックログ）
+  //
+  // 会話フェーズ（本編・納品後）の右上に「ログ」ボタンを出し、
+  // 表示済みの会話を時系列で振り返れるようにする。開いている間は
+  // 会話の進行入力を受け付けない（handlePointerDown が logOpen を
+  // 見て早期 return する）。スクロールはホイールとドラッグの両対応で、
+  // 開いた直後は最新の行が見える一番下の位置にする（通例の
+  // バックログ挙動）。ログの記録モデルは lib/dialogueLog 側。
+  // ────────────────────────────────────────
+  private createLogButton(): Phaser.GameObjects.Container {
+    const { width } = this.scale
+    const safeT = this.state?.safeArea?.top ?? 0
+    const safeR = this.state?.safeArea?.right ?? 0
+    const w = 104
+    const h = 44
+    const cx = width - safeR - 16 - w / 2
+    const cy = safeT + 14 + h / 2
+
+    const container = this.add.container(cx, cy)
+    const bg = this.add.graphics()
+    bg.fillStyle(0x1c2230, 0.92)
+    bg.fillRoundedRect(-w / 2, -h / 2, w, h, 10)
+    bg.lineStyle(1.5, 0x64748b, 0.8)
+    bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 10)
+    const label = this.add.text(0, 0, 'ログ', {
+      fontSize: '20px',
+      color: '#e0e0e0',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+    }).setOrigin(0.5)
+    container.add([bg, label])
+
+    // ヒット判定は見た目より少し大きい Zone で受ける（終了画面と同じ方式）。
+    // 表示/非表示は updateLogButtonVisibility で Zone の有効/無効と連動させる。
+    const zone = this.add.zone(cx, cy, w + 16, h + 16)
+    zone.setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => {
+        if (this.logOpen) return
+        container.setAlpha(0.7)
+        this.time.delayedCall(120, () => container.setAlpha(1))
+        this.openLog()
+      })
+    container.setData('hitZone', zone)
+
+    return container
+  }
+
+  private updateLogButtonVisibility() {
+    if (!this.logButton) return
+    const show = (this.phase === 'dialogue' || this.phase === 'postDelivery') && !this.logOpen
+    this.logButton.setVisible(show)
+    const zone = this.logButton.getData('hitZone') as Phaser.GameObjects.Zone | undefined
+    if (zone) {
+      if (show) zone.setInteractive({ useHandCursor: true })
+      else zone.disableInteractive()
+    }
+  }
+
+  private openLog() {
+    if (this.logOpen) return
+    if (this.phase !== 'dialogue' && this.phase !== 'postDelivery') return
+
+    // タイプライター中なら全文表示に確定させてから開く。
+    // 閉じて戻ったときは、その行が表示済み（全文表示）の状態になる。
+    if (this.isTyping) {
+      const nodes = this.phase === 'postDelivery' ? this.postDeliveryNodes : this.episode.story
+      const node = nodes[this.dialogueState.nodeId]
+      if (node) this.messageText.setText(node.text)
+      this.isTyping = false
+      this.typewriterTimer?.destroy()
+      this.typewriterTimer = undefined
+    }
+
+    this.logOpen = true
+    this.buildLogView()
+    this.updateLogButtonVisibility()
+  }
+
+  private buildLogView() {
+    const { width, height } = this.scale
+    const panelX = 64
+    const panelY = 44
+    const panelW = width - panelX * 2
+    const panelH = height - panelY * 2
+    const headerH = 60
+    const padX = 28
+    this.logViewX = panelX + padX
+    this.logViewW = panelW - padX * 2 - 14 // 右端にスクロールバーの余地を取る
+    this.logViewY = panelY + headerH
+    this.logViewH = panelH - headerH - 18
+
+    const overlay = this.add.container(0, 0)
+    this.logOverlay = overlay
+
+    // 暗幕＋パネル本体
+    const bg = this.add.graphics()
+    bg.fillStyle(0x05050c, 0.72)
+    bg.fillRect(0, 0, width, height)
+    bg.fillStyle(0x0d0d1a, 0.97)
+    bg.fillRoundedRect(panelX, panelY, panelW, panelH, 12)
+    bg.lineStyle(1.5, 0x64748b, 0.7)
+    bg.strokeRoundedRect(panelX, panelY, panelW, panelH, 12)
+    overlay.add(bg)
+
+    // 見出し
+    const title = this.add.text(panelX + padX, panelY + 16, '会話ログ', {
+      fontSize: '24px',
+      color: '#ffd700',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+    })
+    overlay.add(title)
+
+    // 本文（エントリを積み上げ、マスクで表示領域だけを見せる）
+    const content = this.add.container(this.logViewX, this.logViewY)
+    this.logContent = content
+    let y = 0
+    this.dialogueLog.entries.forEach((entry) => {
+      const isSeparator = entry.kind === 'separator'
+      if (isSeparator) y += 6
+      const text = this.add.text(0, y, formatLogEntry(entry), {
+        fontSize: '20px',
+        color: isSeparator ? '#ffd700' : '#e0e0e0',
+        fontFamily: 'system-ui, sans-serif',
+        fontStyle: isSeparator ? 'bold' : 'normal',
+        lineSpacing: 4,
+        wordWrap: { width: this.logViewW, useAdvancedWrap: true },
+      })
+      if (isSeparator) {
+        text.setOrigin(0.5, 0)
+        text.setX(this.logViewW / 2)
+      }
+      content.add(text)
+      y += text.height + (isSeparator ? 16 : 10)
+    })
+    this.logContentHeight = y
+    overlay.add(content)
+
+    // マスク（表示領域の外側は見せない）
+    const maskGfx = this.make.graphics({}, false)
+    maskGfx.fillStyle(0xffffff, 1)
+    maskGfx.fillRect(this.logViewX, this.logViewY, this.logViewW, this.logViewH)
+    content.setMask(maskGfx.createGeometryMask())
+    this.logMaskGfx = maskGfx
+
+    // スクロールバー（setLogScroll で描き直す）
+    this.logScrollbar = this.add.graphics()
+    overlay.add(this.logScrollbar)
+
+    // 閉じるボタン（見た目＋Zone。パネル右上に置く）
+    const closeW = 110
+    const closeH = 40
+    const closeCx = panelX + panelW - padX - closeW / 2
+    const closeCy = panelY + 30
+    const closeVisual = this.add.container(closeCx, closeCy)
+    const closeBg = this.add.graphics()
+    closeBg.fillStyle(0x2d6a4f, 1)
+    closeBg.fillRoundedRect(-closeW / 2, -closeH / 2, closeW, closeH, 10)
+    closeBg.lineStyle(1.5, 0x4ade80, 0.9)
+    closeBg.strokeRoundedRect(-closeW / 2, -closeH / 2, closeW, closeH, 10)
+    const closeLabel = this.add.text(0, 0, '閉じる', {
+      fontSize: '20px',
+      color: '#ffffff',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+    }).setOrigin(0.5)
+    closeVisual.add([closeBg, closeLabel])
+    overlay.add(closeVisual)
+    const closeZone = this.add.zone(closeCx, closeCy, closeW + 16, closeH + 16)
+    closeZone.setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.closeLog())
+    overlay.add(closeZone)
+
+    // 開いた直後は最新の行が見える位置（一番下）までスクロールする
+    this.setLogScroll(getLogMaxScroll(this.logContentHeight, this.logViewH))
+  }
+
+  private setLogScroll(scrollY: number) {
+    this.logScrollY = clampLogScroll(scrollY, this.logContentHeight, this.logViewH)
+    if (this.logContent) {
+      this.logContent.y = this.logViewY - this.logScrollY
+    }
+    this.drawLogScrollbar()
+  }
+
+  private drawLogScrollbar() {
+    const gfx = this.logScrollbar
+    if (!gfx) return
+    gfx.clear()
+    const x = this.logViewX + this.logViewW + 5
+    const h = this.logViewH
+    gfx.fillStyle(0xffffff, 0.08)
+    gfx.fillRoundedRect(x, this.logViewY, 5, h, 2)
+    const maxScroll = getLogMaxScroll(this.logContentHeight, this.logViewH)
+    if (maxScroll <= 0 || this.logContentHeight <= 0) return
+    const thumbH = Math.max(28, (h * this.logViewH) / this.logContentHeight)
+    const thumbY = this.logViewY + (h - thumbH) * (this.logScrollY / maxScroll)
+    gfx.fillStyle(0x94a3b8, 0.75)
+    gfx.fillRoundedRect(x, thumbY, 5, thumbH, 2)
+  }
+
+  private closeLog() {
+    if (!this.logOpen) return
+    this.logOpen = false
+    this.logDragging = false
+    this.logOverlay?.destroy()
+    this.logOverlay = undefined
+    this.logContent = undefined
+    this.logScrollbar = undefined
+    this.logMaskGfx?.destroy()
+    this.logMaskGfx = undefined
+    this.updateLogButtonVisibility()
+  }
+
+  // ログ表示中のホイールスクロール
+  private onLogWheel(
+    _pointer: Phaser.Input.Pointer,
+    _gameObjects: Phaser.GameObjects.GameObject[],
+    _deltaX: number,
+    deltaY: number,
+  ) {
+    if (!this.logOpen) return
+    this.setLogScroll(this.logScrollY + deltaY)
+  }
+
+  // ログ表示中のドラッグスクロール（開始）
+  private onLogDragStart(pointer: Phaser.Input.Pointer) {
+    if (!this.logOpen) return
+    this.logDragging = true
+    this.logDragStartY = pointer.y
+    this.logDragStartScroll = this.logScrollY
+  }
+
+  // ログ表示中のドラッグスクロール（移動）
+  private onLogDragMove(pointer: Phaser.Input.Pointer) {
+    if (!this.logOpen || !this.logDragging || !pointer.isDown) return
+    this.setLogScroll(this.logDragStartScroll + (this.logDragStartY - pointer.y))
+  }
+
+  // ログ表示中のドラッグスクロール（終了）
+  private onLogDragEnd() {
+    this.logDragging = false
   }
 
   // ────────────────────────────────────────
@@ -781,6 +1076,9 @@ export class CounterScene extends Phaser.Scene {
     const node = nodes[this.dialogueState.nodeId]
     if (!node) return
 
+    // 表示を開始する行を会話ログに記録する（表示中の行もログに含める）
+    appendLogLine(this.dialogueLog, node)
+
     // 立ち絵の切り替え（ノードの char 指定／話者で決まる。Ep.1/Ep.2 では変化なし）
     const texture = portraitTextureForNode(node, this.portraitTexture)
     if (texture !== this.portraitTexture) {
@@ -835,6 +1133,7 @@ export class CounterScene extends Phaser.Scene {
   private typewriterText(fullText: string) {
     this.messageText.setText('')
     this.isTyping = true
+    this.typewriterTimer?.destroy()
     let charIndex = 0
 
     const timer = this.time.addEvent({
@@ -847,15 +1146,20 @@ export class CounterScene extends Phaser.Scene {
         } else {
           this.isTyping = false
           timer.destroy()
+          if (this.typewriterTimer === timer) this.typewriterTimer = undefined
         }
       },
     })
+    this.typewriterTimer = timer
   }
 
   // ────────────────────────────────────────
   // ポインタダウン処理（フェーズごとに分岐）
   // ────────────────────────────────────────
   private handlePointerDown() {
+    // ログ表示中は会話を進めない（入力はログ側のスクロール等が受け持つ）
+    if (this.logOpen) return
+
     if (this.isTyping) {
       // タイプライター中は即座に全文表示
       const nodes = this.phase === 'postDelivery' ? this.postDeliveryNodes : this.episode.story
@@ -863,6 +1167,8 @@ export class CounterScene extends Phaser.Scene {
       if (node) {
         this.messageText.setText(node.text)
         this.isTyping = false
+        this.typewriterTimer?.destroy()
+        this.typewriterTimer = undefined
       }
       return
     }
@@ -909,6 +1215,7 @@ export class CounterScene extends Phaser.Scene {
   // ────────────────────────────────────────
   private transitionToRecipe() {
     this.phase = 'recipe'
+    this.updateLogButtonVisibility()
     this.recipePanel.setVisible(true)
     this.reactorPanel.setVisible(true)
     this.nextButton.setVisible(false)
@@ -953,6 +1260,7 @@ export class CounterScene extends Phaser.Scene {
     this.charImage.setTexture(this.portraitTexture)
     this.charImage.setVisible(true)
 
+    this.updateLogButtonVisibility()
     this.showCurrentDialogueNode()
   }
 
@@ -964,6 +1272,7 @@ export class CounterScene extends Phaser.Scene {
     this.phase = 'ended'
     this.endScreenShownAt = this.time.now
     this.messageText.setFontSize(24)
+    this.updateLogButtonVisibility()
     this.nextButton.setVisible(false)
     this.characterContainer.setVisible(false)
     this.speakerNameText.setVisible(false)
@@ -1392,7 +1701,14 @@ export class CounterScene extends Phaser.Scene {
   shutdown() {
     this.scale.off('resize', this.onResize, this)
     this.input.off('pointerdown', this.handlePointerDown, this)
+    this.input.off('wheel', this.onLogWheel, this)
+    this.input.off('pointerdown', this.onLogDragStart, this)
+    this.input.off('pointermove', this.onLogDragMove, this)
+    this.input.off('pointerup', this.onLogDragEnd, this)
     this.input.keyboard?.removeAllListeners()
+    if (this.typewriterTimer) {
+      this.typewriterTimer.destroy()
+    }
     if (this.bubbleTimer) {
       this.bubbleTimer.destroy()
     }
