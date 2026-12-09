@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
   ep01PostDelivery,
-  ep01Revisit,
   ep01Story,
   ep02PostDelivery,
   ep02Story,
@@ -58,14 +57,11 @@ function collectIncomplete(
 }
 
 describe("会話テキストの文末完結", () => {
-  it("Ep.1 の全会話ノード（本編・納品後・再訪、全グレード）が文として完結している", () => {
+  it("Ep.1 の全会話ノード（本編・納品後、全グレード）が文として完結している", () => {
     const bad: string[] = []
     bad.push(...collectIncomplete("ep01/story", ep01Story))
     for (const [grade, nodes] of Object.entries(ep01PostDelivery)) {
       bad.push(...collectIncomplete(`ep01/post/${grade}`, nodes))
-    }
-    for (const [grade, nodes] of Object.entries(ep01Revisit)) {
-      bad.push(...collectIncomplete(`ep01/revisit/${grade}`, nodes))
     }
     expect(bad).toEqual([])
   })

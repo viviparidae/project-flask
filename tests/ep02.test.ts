@@ -162,9 +162,8 @@ describe('EP02 本編会話の構成', () => {
 })
 
 describe('エピソードレジストリ', () => {
-  it('Ep.2 は再訪なし・ナーラの立ち絵・Ep.2 レシピと会話を指す', () => {
+  it('Ep.2 はナーラの立ち絵・Ep.2 レシピと会話を指す', () => {
     const ep02 = getEpisode('ep02')
-    expect(ep02.hasRevisit).toBe(false)
     expect(ep02.recipe).toBe(RECIPE_EP02)
     expect(ep02.story).toBe(ep02Story)
     expect(ep02.materials).toBe(MATERIAL_OPTIONS_EP02)
@@ -172,9 +171,8 @@ describe('エピソードレジストリ', () => {
     expect(ep02.clientName).toBe('ナーラ')
   })
 
-  it('Ep.1 は従来通り再訪あり・ガルドの立ち絵', () => {
+  it('Ep.1 はガルドの立ち絵を指す', () => {
     const ep01 = getEpisode('ep01')
-    expect(ep01.hasRevisit).toBe(true)
     expect(ep01.characterTexture).toBe('char-gard')
     expect(EPISODES.ep01).toBe(ep01)
   })

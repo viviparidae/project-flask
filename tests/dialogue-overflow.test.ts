@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   ep01PostDelivery,
-  ep01Revisit,
   ep01Story,
   ep02PostDelivery,
   ep02Story,
@@ -52,14 +51,11 @@ function stripWs(s: string): string {
 }
 
 describe('会話テキストのはみ出し防止（id 11）', () => {
-  it('Ep.1 の全会話ノード（本編・納品後・再訪、全グレード）が 24px でウィンドウに収まる', () => {
+  it('Ep.1 の全会話ノード（本編・納品後、全グレード）が 24px でウィンドウに収まる', () => {
     const bad: string[] = []
     bad.push(...collectOverflows('story', ep01Story))
     for (const [grade, nodes] of Object.entries(ep01PostDelivery)) {
       bad.push(...collectOverflows(`post/${grade}`, nodes))
-    }
-    for (const [grade, nodes] of Object.entries(ep01Revisit)) {
-      bad.push(...collectOverflows(`revisit/${grade}`, nodes))
     }
     expect(bad).toEqual([])
   })
@@ -68,7 +64,6 @@ describe('会話テキストのはみ出し防止（id 11）', () => {
     const sets: Array<Record<string, DialogueNode>> = [
       ep01Story,
       ...Object.values(ep01PostDelivery),
-      ...Object.values(ep01Revisit),
     ]
     for (const nodes of sets) {
       for (const node of Object.values(nodes)) {

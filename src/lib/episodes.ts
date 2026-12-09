@@ -2,12 +2,12 @@
  * episodes.ts — エピソード定義レジストリ
  *
  * CounterScene はこのレジストリ経由でエピソードごとのデータ
- * （本編会話・レシピ・材料選択肢・依頼人の立ち絵・再訪の有無）を引く。
+ * （本編会話・レシピ・材料選択肢・依頼人の立ち絵）を引く。
  * 新しいエピソードはここに1エントリ追加するだけで組み込める。
  */
 
 import { RECIPE_EP01, RECIPE_EP02, type Recipe } from './recipeEngine'
-import { ep01Story, ep02Story, type DialogueNode, type Speaker } from './dialogueEngine'
+import { ep01Story, ep02Story, type DialogueNode } from './dialogueEngine'
 import { MATERIAL_OPTIONS, MATERIAL_OPTIONS_EP02, type MaterialOption } from './counterAlchemy'
 
 export type EpisodeId = 'ep01' | 'ep02'
@@ -22,12 +22,8 @@ export type EpisodeDef = {
   materials: MaterialOption[]
   /** 依頼人の表示名（登場判定に使う） */
   clientName: string
-  /** 依頼人の話者ID */
-  clientSpeaker: Speaker
   /** 依頼人の立ち絵テクスチャキー */
   characterTexture: string
-  /** 納品後に再訪シーンがあるか */
-  hasRevisit: boolean
 }
 
 export const EPISODES: Record<EpisodeId, EpisodeDef> = {
@@ -37,9 +33,7 @@ export const EPISODES: Record<EpisodeId, EpisodeDef> = {
     story: ep01Story,
     materials: MATERIAL_OPTIONS,
     clientName: 'ガルド',
-    clientSpeaker: 'gard',
     characterTexture: 'char-gard',
-    hasRevisit: true,
   },
   ep02: {
     id: 'ep02',
@@ -47,9 +41,7 @@ export const EPISODES: Record<EpisodeId, EpisodeDef> = {
     story: ep02Story,
     materials: MATERIAL_OPTIONS_EP02,
     clientName: 'ナーラ',
-    clientSpeaker: 'nara',
     characterTexture: 'char-naara',
-    hasRevisit: false,
   },
 }
 
