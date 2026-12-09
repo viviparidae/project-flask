@@ -13,7 +13,7 @@ import { EPISODES, getEpisode, portraitTextureForNode } from '../src/lib/episode
 
 /**
  * [EP03 化合検証] テーマは「化合」――鉄粉＋硫黄を加熱すると、性質の違う
- * 硫化鉄になる。決め手は磁石テスト（反応前は吸い付く／反応後は付かない）。
+ * 硫化鉄になる。決め手は金槌テスト（鉄なら潰れる・伸びる／硫化鉄は粉々に砕ける）。
  * Ep.3 では手順4の「高温」こそが正解条件であり、一律に高温=critical と
  * 扱う旧来の重大度分類では成立しないことも併せて固定する。
  *
@@ -92,15 +92,16 @@ describe('EP03 パラメータマッピング', () => {
 })
 
 describe('EP03 グレード判定', () => {
-  it('全手順正解で PERFECT になり、納品後は磁石に何も付かない', () => {
+  it('全手順正解で PERFECT になり、納品後は金槌で粉々に砕ける', () => {
     const attempt = runSteps(PERFECT_CHOICES)
     expect(attempt.mistakeCount).toBe(0)
     expect(scoreOf(PERFECT_CHOICES)).toBe(100)
     expect(gradeOf(PERFECT_CHOICES)).toBe('PERFECT')
 
     const nodes = getPostDeliveryNodes('PERFECT', 'ep03')
-    expect(nodes.pd01.text).toContain('何も、付かない')
-    expect(nodes.pd02.text).toContain('鉄じゃなくなってる')
+    expect(nodes.pd01.text).toContain('粉々に砕けた')
+    expect(nodes.pd03.text).toContain('こんな砕け方はしねえ')
+    expect(nodes.pd02.text).toContain('鉄が、石みたいに')
   })
 
   it('手順4を中温にすると major（不完全反応）で GOOD', () => {
@@ -110,7 +111,7 @@ describe('EP03 グレード判定', () => {
     expect(gradeOf(choices)).toBe('GOOD')
 
     const nodes = getPostDeliveryNodes('GOOD', 'ep03')
-    expect(nodes.pd01.text).toContain('わずかに引き寄せられた')
+    expect(nodes.pd01.text).toContain('芯は潰れて伸びた')
   })
 
   it('手順3を高温にすると、正解条件でない高温なので critical のまま', () => {
@@ -144,7 +145,7 @@ describe('EP03 グレード判定', () => {
     expect(classifyStepChoice(RECIPE_EP03.steps[0], 'water', 'add_standard')).toBe('major')
     expect(classifyStepChoice(RECIPE_EP03.steps[2], 'none', 'soak_quick')).toBe('major')
     const nodes = getPostDeliveryNodes('PARTIAL', 'ep03')
-    expect(nodes.pd01.text).toContain('まだはっきりと鉄が吸い付いた')
+    expect(nodes.pd01.text).toContain('ほとんど鉄のままだ')
   })
 })
 
@@ -191,7 +192,7 @@ describe('EP03 本編会話の構成', () => {
   })
 
   it('会話テキストが途中で切れていない（主要ノードの文末を固定）', () => {
-    expect(ep03Story.s10b.text.trimEnd().endsWith('ハンスは息を呑んだ。')).toBe(true)
+    expect(ep03Story.s10b.text.trimEnd().endsWith('さらさらした粉になった。')).toBe(true)
     expect(ep03Story.s05.text).toContain('硫化鉄、FeS')
     const perfect = getPostDeliveryNodes('PERFECT', 'ep03')
     expect(perfect.pd11.text).toContain('知りたければ、ここで見ていけ')
@@ -248,11 +249,11 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s09.text).not.toContain('粉と粉')
   })
 
-  it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／磁石=付く・吸い付く）', () => {
+  it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／判定=金槌で叩く）', () => {
     expect(ep03Story.s08.text).toContain('鉄と硫黄はな、混ぜて熱すると、脆い黒石に変わる')
     expect(ep03Story.s08.text).toContain('あんたの刃の中で起きているのは、それだ')
-    expect(ep03Story.s10b.text).toContain('鉄だけを吸い付ける石だ')
-    expect(ep03Story.s11.text).toContain('本当に別のものに変わっていれば、磁石には付かなくなるはずだ')
+    expect(ep03Story.s10b.text).toContain('灰色の、さらさらした粉になった')
+    expect(ep03Story.s11.text).toContain('本当に別のものになれば、粉のままではいないはずだ')
     const allTexts = [
       ...Object.values(ep03Story),
       ...['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED'].flatMap((g) =>
@@ -265,10 +266,24 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     }
   })
 
+  it('Ep.3 の会話に「磁石」は現れない（判定は鍛冶職人ハンスの金槌で行う）', () => {
+    const allTexts = [
+      ...Object.values(ep03Story),
+      ...['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED'].flatMap((g) =>
+        Object.values(getPostDeliveryNodes(g, 'ep03')),
+      ),
+    ].map((n) => n.text)
+    for (const text of allTexts) {
+      expect(text).not.toContain('磁石')
+    }
+    expect(RECIPE_EP03.ingredients.join('')).not.toContain('磁石')
+    expect(RECIPE_EP03.ingredients.join('')).toContain('金槌')
+  })
+
   it('主人公はレオの挑発を取り合わず、依頼人ハンスに向けて実演を始める（無視は行動で示す）', () => {
     expect(ep03Story.s10.text).toContain('ハンス、見ていてくれ')
     expect(ep03Story.s10b.text).not.toContain('少年は取り合わない')
-    expect(ep03Story.s10b.text).toContain('粉は面白いように吸い付いた')
+    expect(ep03Story.s10b.text).toContain('鉄粉と硫黄を混ぜ合わせる')
   })
 
   it('DAMAGED の納品後は6ノードで、末尾 pd06 が錬金術師の誘いになる', () => {
@@ -333,11 +348,11 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s04.text).toContain('晴らしてやってくれ')
   })
 
-  it('調合の直前に s11 で実演の目的と成否基準（磁石）が宣言される', () => {
+  it('調合の直前に s11 で実演の目的と成否基準（金槌）が宣言される', () => {
     expect(ep03Story.s10b.nextNodeId).toBe('s11')
     expect(ep03Story.s11.nextNodeId).toBeNull()
-    expect(ep03Story.s11.text).toContain('実演しよう')
-    expect(ep03Story.s11.text).toContain('磁石には付かなくなるはずだ')
+    expect(ep03Story.s11.text).toContain('では、この粉を熱する')
+    expect(ep03Story.s11.text).toContain('金槌で叩いてみてくれ')
     // 対人セリフでは専門用語「化合」を使わない（言い換えルール）
     expect(ep03Story.s11.text).not.toContain('化合')
   })
