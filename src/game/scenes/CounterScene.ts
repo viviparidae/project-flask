@@ -13,7 +13,7 @@ import {
   getInitialPostDeliveryNodeId,
   initialDialogueState,
 } from '../../lib/dialogueEngine'
-import { EPISODES, getEpisode, getEndScreenButtons, getEndScreenButtonLayout, getEndScreenTitle, portraitTextureForNode, END_SCREEN_INPUT_LOCKOUT_MS, isEndScreenInputLocked, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
+import { EPISODES, GAME_TITLE_LABEL, getEpisode, getEndScreenButtons, getEndScreenButtonLayout, getEndScreenTitle, getTitleScreenButtonLayout, portraitTextureForNode, END_SCREEN_INPUT_LOCKOUT_MS, isEndScreenInputLocked, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
 import {
   VERB_OPTIONS,
   CONDITION_OPTIONS,
@@ -33,6 +33,7 @@ import {
 // カウンター画面のフェーズ
 // ────────────────────────────────────────
 type CounterPhase =
+  | 'title'          // タイトル画面（エピソード選択）
   | 'dialogue'       // 依頼人との会話
   | 'recipe'         // レシピ表示・手順実行
   | 'postDelivery'   // 納品後の反応会話
@@ -110,13 +111,15 @@ export class CounterScene extends Phaser.Scene {
 
   init(data: { gameState: GameState; episodeId?: EpisodeId }) {
     this.state = data.gameState || (this.game.registry.get('gameState') as GameState)
-    // エピソード選択（未指定なら Ep.1）
+    // episodeId 指定あり → そのエピソードを開始。
+    // 未指定（起動直後／終了画面で「エピソード選択にもどる」）→ タイトル画面。
+    // タイトル中は this.episode に Ep.1 を仮置きする（create の素材参照用）。
     this.episode = getEpisode(data?.episodeId)
     this.episodeId = this.episode.id
     this.portraitTexture = this.episode.characterTexture
     this.recipe = this.episode.recipe
     // 初期化
-    this.phase = 'dialogue'
+    this.phase = data?.episodeId ? 'dialogue' : 'title'
     this.dialogueState = { ...initialDialogueState }
     this.attempt = createEmptyAttempt()
     this.postDeliveryNodes = {}
@@ -193,8 +196,13 @@ export class CounterScene extends Phaser.Scene {
     // リアクターパネル（初期非表示）
     this.createReactorPanel()
 
-    // 最初の会話を表示
-    this.showCurrentDialogueNode()
+    if (this.phase === 'title') {
+      // タイトル画面（エピソード選択）を表示
+      this.showTitleScreen()
+    } else {
+      // 最初の会話を表示
+      this.showCurrentDialogueNode()
+    }
 
     // リサイズ対応
     this.scale.on('resize', this.onResize, this)
@@ -966,17 +974,83 @@ export class CounterScene extends Phaser.Scene {
     const buttons = getEndScreenButtons(this.episodeId)
     const hasNext = buttons.some((b) => b.id === 'next')
     const guide = hasNext
-      ? '「次の日へ」で翌日の依頼へ進めます。\n「最初からやり直す」で Ep.1 からやり直せます。'
-      : '「最初からやり直す」でもう一度 Ep.1 から遊べます。'
+      ? '「次の日へ」で翌日の依頼へ進めます。\n「エピソード選択にもどる」でタイトル画面へ戻れます。'
+      : '「エピソード選択にもどる」でタイトル画面へ戻れます。'
     this.messageText.setText(`${getEndScreenTitle(this.episodeId)}\n\n${guide}`)
 
     this.createEndScreenButtons(buttons)
   }
 
+  // ────────────────────────────────────────
+  // タイトル画面（エピソード選択）
+  //
+  // 起動直後と、終了画面で「エピソード選択にもどる」を押したときに表示。
+  // ボタンの定義・レイアウトは lib 側（getTitleScreenButtonLayout）。
+  // 発火は pointerdown（押した瞬間）、ヒット判定は見た目と分離した
+  // Zone で行う（終了画面と同じ方式）。ここでは入力ロックアウトは不要。
+  // ────────────────────────────────────────
+  private showTitleScreen() {
+    const { width, height } = this.scale
+
+    // 会話用 UI は隠す（レシピ／リアクターパネルは初期状態で非表示）
+    this.characterContainer.setVisible(false)
+    this.messageWindow.setVisible(false)
+    this.speakerNameText.setVisible(false)
+    this.messageText.setVisible(false)
+    this.nextButton.setVisible(false)
+
+    // 背景の上に薄い暗幕を敷いて文字を読みやすくする
+    const overlay = this.add.graphics()
+    overlay.fillStyle(0x0b0b16, 0.62)
+    overlay.fillRect(0, 0, width, height)
+
+    // 見出し
+    this.add.text(width / 2, height * 0.18, GAME_TITLE_LABEL, {
+      fontSize: '44px',
+      color: '#ffd700',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+      letterSpacing: 4,
+    }).setOrigin(0.5)
+
+    this.add.text(width / 2, height * 0.18 + 58, 'エピソードを選んでください', {
+      fontSize: '20px',
+      color: '#cbd5e1',
+      fontFamily: 'system-ui, sans-serif',
+    }).setOrigin(0.5)
+
+    // エピソード選択ボタン
+    const layout = getTitleScreenButtonLayout(width, height)
+    layout.forEach(({ episodeId, label, centerX, centerY, width: w, height: h, hitPadding, labelFontSize }) => {
+      // 見た目（操作対象にはしない）
+      const visual = this.add.container(centerX, centerY)
+      const bg = this.add.graphics()
+      bg.fillStyle(0x2d6a4f, 1)
+      bg.fillRoundedRect(-w / 2, -h / 2, w, h, 12)
+      bg.lineStyle(2, 0x4ade80, 0.9)
+      bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 12)
+      const labelText = this.add.text(0, 0, label, {
+        fontSize: `${labelFontSize}px`,
+        color: '#ffffff',
+        fontFamily: 'system-ui, sans-serif',
+        fontStyle: 'bold',
+      }).setOrigin(0.5)
+      visual.add([bg, labelText])
+
+      // ヒット判定専用の Zone（見た目より一回り大きく、見た目の手前に置く）
+      const zone = this.add.zone(centerX, centerY, w + hitPadding * 2, h + hitPadding * 2)
+      zone.setInteractive({ useHandCursor: true })
+        .on('pointerdown', () => {
+          visual.setAlpha(0.7)
+          this.scene.restart({ gameState: this.state, episodeId })
+        })
+    })
+  }
+
   // 終了画面専用ボタン群（ボタン以外の場所は反応しない）
   // レイアウトは lib 側（getEndScreenButtonLayout）で定義する：
-  // 「次の日へ」は画面中央に単独で大きく、「最初からやり直す」は右下隅の
-  // 小ボタンに分離する。横並びだとタップ位置のずれで「最初から」を
+  // 「次の日へ」は画面中央に単独で大きく、「エピソード選択にもどる」は
+  // 右下隅の小ボタンに分離する。横並びだとタップ位置のずれで隅のボタンを
   // 誤って押し得るため、両者を近づけない（2026-12-09 追報告への対策）。
   // 発火は pointerdown（押した瞬間）。ヒットエリアは見た目より広げる。
   //
@@ -989,7 +1063,7 @@ export class CounterScene extends Phaser.Scene {
   // また、終了画面が出てから END_SCREEN_INPUT_LOCKOUT_MS の間は入力を
   // 一切受け付けない（その間ボタンは薄く表示）。納品後会話をクリックで
   // 読み進める勢いが終了画面に滑り込み、「次へ」ボタンがあった右下の
-  // 「最初からやり直す」を誤って押すオーバーシュート事故への対策。
+  // 「エピソード選択にもどる」を誤って押すオーバーシュート事故への対策。
   private createEndScreenButtons(buttons: EndScreenButtonDef[]) {
     const { width, height } = this.scale
     const layout = getEndScreenButtonLayout(buttons, width, height)
@@ -1031,7 +1105,12 @@ export class CounterScene extends Phaser.Scene {
           // ロックアウト中は、読み進める勢いのクリックとして無視する
           if (isEndScreenInputLocked(this.time.now - this.endScreenShownAt)) return
           visual.setAlpha(0.7)
-          this.scene.restart({ gameState: this.state, episodeId: def.targetEpisodeId })
+          if (def.targetEpisodeId) {
+            this.scene.restart({ gameState: this.state, episodeId: def.targetEpisodeId })
+          } else {
+            // episodeId 未指定で再起動するとタイトル画面になる
+            this.scene.restart({ gameState: this.state })
+          }
         })
     })
 

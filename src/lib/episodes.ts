@@ -48,6 +48,8 @@ export type EpisodeDef = {
   materials: MaterialOption[]
   /** 依頼人の表示名（登場判定に使う） */
   clientName: string
+  /** タイトル画面のエピソード選択ボタンに表示するラベル */
+  selectLabel: string
   /** 依頼人の立ち絵テクスチャキー */
   characterTexture: string
 }
@@ -59,6 +61,7 @@ export const EPISODES: Record<EpisodeId, EpisodeDef> = {
     story: ep01Story,
     materials: MATERIAL_OPTIONS,
     clientName: 'ガルド',
+    selectLabel: '1日目 ― 剣士ガルド',
     characterTexture: 'char-gard',
   },
   ep02: {
@@ -67,6 +70,7 @@ export const EPISODES: Record<EpisodeId, EpisodeDef> = {
     story: ep02Story,
     materials: MATERIAL_OPTIONS_EP02,
     clientName: 'ナーラ',
+    selectLabel: '2日目 ― 染料職人ナーラ',
     characterTexture: 'char-naara',
   },
   ep03: {
@@ -75,6 +79,7 @@ export const EPISODES: Record<EpisodeId, EpisodeDef> = {
     story: ep03Story,
     materials: MATERIAL_OPTIONS_EP03,
     clientName: 'ハンス',
+    selectLabel: '3日目 ― 鍛冶職人ハンスとレオ',
     characterTexture: 'char-hans',
   },
 }
@@ -95,14 +100,19 @@ export function getEpisode(id: string | undefined | null): EpisodeDef {
 // CounterScene.endPrototype はここの定義にあるボタンだけを描画し、
 // ボタン以外のクリックには一切反応しない。
 // ────────────────────────────────────────
-export type EndScreenButtonId = 'next' | 'restart'
+export type EndScreenButtonId = 'next' | 'title'
 
 export interface EndScreenButtonDef {
   id: EndScreenButtonId
   /** ボタンのラベル */
   label: string
-  /** このボタンを押したときに開始するエピソード */
-  targetEpisodeId: EpisodeId
+  /**
+   * このボタンを押したときに開始するエピソード。
+   * 'title' ボタンは null（タイトル画面＝エピソード選択に戻る）。
+   * エピソード選択から Ep.1 も選べるため、旧「最初からやり直す」は
+   * 「エピソード選択にもどる」に統合した。
+   */
+  targetEpisodeId: EpisodeId | null
   /** プライマリ（強調表示）かどうか */
   primary: boolean
 }
@@ -116,16 +126,21 @@ export function getEndScreenTitle(episodeId: EpisodeId): string {
   return isLast ? '—— プロトタイプ終了 ——' : '—— ' + (index + 1) + '日目 終了 ——'
 }
 
-/** 終了画面に並べるボタン。次話がある場合のみ「次の日へ」を含む */
+/**
+ * 終了画面に並べるボタン。
+ * - 次話がある場合：中央プライマリ「次の日へ」＋隅の「エピソード選択にもどる」
+ * - 最終話：「エピソード選択にもどる」が中央プライマリになる（隅ボタンなし）
+ */
 export function getEndScreenButtons(episodeId: EpisodeId): EndScreenButtonDef[] {
   const index = EPISODE_ORDER.indexOf(episodeId)
   const nextId = EPISODE_ORDER[index + 1]
-  const buttons: EndScreenButtonDef[] = []
   if (nextId) {
-    buttons.push({ id: 'next', label: '次の日へ', targetEpisodeId: nextId, primary: true })
+    return [
+      { id: 'next', label: '次の日へ', targetEpisodeId: nextId, primary: true },
+      { id: 'title', label: 'エピソード選択にもどる', targetEpisodeId: null, primary: false },
+    ]
   }
-  buttons.push({ id: 'restart', label: '最初からやり直す', targetEpisodeId: 'ep01', primary: false })
-  return buttons
+  return [{ id: 'title', label: 'エピソード選択にもどる', targetEpisodeId: null, primary: true }]
 }
 
 /**
@@ -192,7 +207,7 @@ function makeEndScreenLayout(
  * 実表示（FIT で約0.3倍）では間隔が実質14px程度しかなく、タップ位置の
  * わずかなずれや WebView の座標ずれで「最初からやり直す」を誤タップし得た。
  * - 「次の日へ」は画面中央に単独で大きく置く
- * - 「最初からやり直す」は右下隅の小ボタンにしてプライマリから大きく離す
+ * - 「エピソード選択にもどる」は右下隅の小ボタンにしてプライマリから大きく離す
  * - ボタンが1つだけ（最終話）の場合は中央に大きく置く
  */
 export function getEndScreenButtonLayout(
@@ -201,13 +216,93 @@ export function getEndScreenButtonLayout(
   height: number,
 ): EndScreenButtonLayout[] {
   return buttons.map((def) => {
-    if (def.id === 'restart' && buttons.length > 1) {
+    if (def.id === 'title' && buttons.length > 1) {
       // セカンダリ：右下隅の小ボタン（プライマリから十分に離す）
-      const w = 240
+      // ラベル「エピソード選択にもどる」が収まるよう、旧「最初から
+      // やり直す」より幅を広げてある
+      const w = 280
       const h = 56
       return makeEndScreenLayout(def, width - 24 - w / 2, height - 24 - h / 2, w, h, 12, 20)
     }
     // プライマリ（または単独ボタン）：画面中央に大きく
     return makeEndScreenLayout(def, width / 2, height * 0.44, 340, 72, 16, 26)
+  })
+}
+
+// ────────────────────────────────────────
+// タイトル画面（エピソード選択）
+//
+// 起動時はいきなり Ep.1 を始めず、タイトル画面でエピソードを選べる
+// ようにする（2026-12-09 ユーザー要望「いちからやるのめんどうだから
+// エピソード選べるようにして」）。終了画面の「エピソード選択にもどる」
+// もここへ戻る。
+// ────────────────────────────────────────
+
+/** タイトル画面の見出し（index.html の <title>「Project: FLASK」に合わせる） */
+export const GAME_TITLE_LABEL = 'Project: FLASK ― 試作'
+
+/** タイトル画面に並ぶエピソード選択肢（EPISODE_ORDER の順） */
+export interface TitleScreenEpisode {
+  id: EpisodeId
+  /** ボタンのラベル */
+  label: string
+}
+
+export function getTitleScreenEpisodes(): TitleScreenEpisode[] {
+  return EPISODE_ORDER.map((id) => ({ id, label: EPISODES[id].selectLabel }))
+}
+
+/** タイトル画面のボタンレイアウト（座標はゲーム内座標） */
+export interface TitleScreenButtonLayout {
+  episodeId: EpisodeId
+  /** ボタンのラベル */
+  label: string
+  /** ボタン中心の座標 */
+  centerX: number
+  centerY: number
+  /** 見た目のサイズ */
+  width: number
+  height: number
+  /** ヒットエリアを見た目の四方に広げる量 */
+  hitPadding: number
+  /** ラベルのフォントサイズ(px) */
+  labelFontSize: number
+  /** 見た目の矩形 */
+  rect: { left: number; top: number; right: number; bottom: number }
+}
+
+/**
+ * タイトル画面のボタンレイアウト。
+ * 3ボタン（話数分）を画面中央に縦に並べる。ボタン同士は重ならず、
+ * ヒットエリア込みでも重ならない間隔を取る。
+ */
+export function getTitleScreenButtonLayout(
+  width: number,
+  height: number,
+): TitleScreenButtonLayout[] {
+  const episodes = getTitleScreenEpisodes()
+  const w = 460
+  const h = 72
+  const step = 100
+  const firstCenterY = height * 0.42
+  return episodes.map((ep, i) => {
+    const centerX = width / 2
+    const centerY = firstCenterY + i * step
+    return {
+      episodeId: ep.id,
+      label: ep.label,
+      centerX,
+      centerY,
+      width: w,
+      height: h,
+      hitPadding: 10,
+      labelFontSize: 24,
+      rect: {
+        left: centerX - w / 2,
+        top: centerY - h / 2,
+        right: centerX + w / 2,
+        bottom: centerY + h / 2,
+      },
+    }
   })
 }
