@@ -158,15 +158,16 @@ describe('EP03 レシピの来歴', () => {
 })
 
 describe('EP03 本編会話の構成', () => {
-  it('11ノードで、s01 から全ノードに到達して末尾で終了する', () => {
-    expect(Object.keys(ep03Story)).toHaveLength(11)
+  it('12ノードで、s01 から全ノードに到達して末尾で終了する', () => {
+    expect(Object.keys(ep03Story)).toHaveLength(12)
     const visited: DialogueNode[] = []
     let current: DialogueNode | undefined = ep03Story.s01
     while (current) {
       visited.push(current)
       current = current.nextNodeId ? ep03Story[current.nextNodeId] : undefined
     }
-    expect(visited).toHaveLength(11)
+    expect(visited).toHaveLength(12)
+    expect(visited[visited.length - 1].id).toBe('s11')
     expect(visited[visited.length - 1].nextNodeId).toBeNull()
   })
 
@@ -237,9 +238,9 @@ describe('エピソードレジストリ (Ep.3)', () => {
 })
 
 describe('台詞の整合性（根拠のない言及をしない）', () => {
-  it('s02 でハンスが名乗り、レオの名も紹介される（名前の根拠）', () => {
+  it('名前の根拠: s02 でハンスが名乗り、s03 でレオが名乗る', () => {
     expect(ep03Story.s02.text).toContain('俺は鍛冶職人のハンス')
-    expect(ep03Story.s02.text).toContain('この小僧レオ')
+    expect(ep03Story.s03.text).toContain('おれはレオ')
   })
 
   it('s09 のレオは、実際に語られた「鉄と硫黄」を引く（粉の話は誰もしていない）', () => {
@@ -247,9 +248,10 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s09.text).not.toContain('粉と粉')
   })
 
-  it('主人公はレオの挑発を取り合わず、依頼人ハンスに向けて実演を始める', () => {
+  it('主人公はレオの挑発を取り合わず、依頼人ハンスに向けて実演を始める（無視は行動で示す）', () => {
     expect(ep03Story.s10.text).toContain('ハンス、見ていてくれ')
-    expect(ep03Story.s10b.text).toContain('少年は取り合わない')
+    expect(ep03Story.s10b.text).not.toContain('少年は取り合わない')
+    expect(ep03Story.s10b.text).toContain('粉は面白いように吸い付いた')
   })
 
   it('DAMAGED の納品後は6ノードで、末尾 pd06 が錬金術師の誘いになる', () => {
@@ -294,5 +296,56 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     const last = visited[visited.length - 1]
     expect(last.text).toContain('来たときよりもずっと軽やかに見えた')
     expect(last.text).not.toContain('いつもより')
+  })
+
+  it('冒頭の流れ: ハンスが自分の用件（刃と石炭）を先に述べる', () => {
+    expect(ep03Story.s02.speaker).toBe('hans')
+    expect(ep03Story.s02.text).toContain('俺の打つ刃が次々と割れてな')
+    expect(ep03Story.s02.text).toContain('石炭')
+  })
+
+  it('冒頭の流れ: レオは自分から割り込み、不満（クビ）と証明要求を言う', () => {
+    expect(ep03Story.s03.speaker).toBe('leo')
+    expect(ep03Story.s03.text).toContain('クビになった')
+    expect(ep03Story.s03.text).toContain('証明してくれ')
+  })
+
+  it('冒頭の流れ: ハンスが両方の頼みを引き受ける形で締める', () => {
+    expect(ep03Story.s04.speaker).toBe('hans')
+    expect(ep03Story.s04.text).toContain('刃が直りゃそれでいい')
+    expect(ep03Story.s04.text).toContain('晴らしてやってくれ')
+  })
+
+  it('調合の直前に s11 で実演の目的と成否基準（磁石）が宣言される', () => {
+    expect(ep03Story.s10b.nextNodeId).toBe('s11')
+    expect(ep03Story.s11.nextNodeId).toBeNull()
+    expect(ep03Story.s11.text).toContain('実演しよう')
+    expect(ep03Story.s11.text).toContain('磁石には付かなくなるはずだ')
+    // 対人セリフでは専門用語「化合」を使わない（言い換えルール）
+    expect(ep03Story.s11.text).not.toContain('化合')
+  })
+
+  it('指示語「その石炭／その炭」より前に、石炭が通常名詞で登場する', () => {
+    const sets: Array<Record<string, DialogueNode>> = [
+      ep03Story,
+      ...['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED'].map((g) => getPostDeliveryNodes(g, 'ep03')),
+    ]
+    // 物語順（チェーン順）に全テキストを連結する
+    const ordered: string[] = []
+    for (const set of sets) {
+      const startId = Object.keys(set).find((k) => k === 's01' || k === 'pd01')!
+      let current: DialogueNode | undefined = set[startId]
+      while (current) {
+        ordered.push(current.text)
+        current = current.nextNodeId ? set[current.nextNodeId] : undefined
+      }
+    }
+    const joined = ordered.join('\n')
+    const firstPlain = joined.indexOf('石炭')
+    const firstSonoSekitan = joined.indexOf('その石炭')
+    const firstSonoSumi = joined.indexOf('その炭')
+    expect(firstPlain).toBeGreaterThanOrEqual(0)
+    expect(firstSonoSekitan).toBeGreaterThan(firstPlain)
+    expect(firstSonoSumi).toBeGreaterThan(firstPlain)
   })
 })
