@@ -21,9 +21,11 @@ import {
   ALL_CONDITION_OPTIONS,
   buildStepPlayerParams,
   classifyStepChoice,
+  getMissingSelection,
   getLiquidColorForMistakes,
   operationLabel,
   type MaterialId,
+  type MissingSelection,
   type OperationId,
   type VerbId,
 } from '../../lib/counterAlchemy'
@@ -94,6 +96,8 @@ export class CounterScene extends Phaser.Scene {
   private verbButtons = new Map<VerbId, { draw: (selected: boolean, hover: boolean) => void }>()
   private conditionButtons = new Map<OperationId, { container: Phaser.GameObjects.Container; draw: (selected: boolean, hover: boolean) => void }>()
   private conditionHintText?: Phaser.GameObjects.Text
+  private guidanceText?: Phaser.GameObjects.Text
+  private guidanceTimer?: Phaser.Time.TimerEvent
   private executeButton!: Phaser.GameObjects.Container
   private resetButton!: Phaser.GameObjects.Container
   private bubbles: { x: number; y: number; r: number; speed: number; alpha: number }[] = []
@@ -585,6 +589,19 @@ export class CounterScene extends Phaser.Scene {
     }).setOrigin(0.5, 0)
     this.reactorPanel.add(this.selectionSummaryText)
 
+    // 未選択で「手順を実行」を押したときの案内。サマリーと同じ位置・大きさで一時表示し、
+    // レイアウトは変えない（表示中はサマリーを隠す）
+    this.guidanceText = this.add.text(panelW / 2, 466, '', {
+      fontSize: '24px',
+      color: '#fbbf24',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+      align: 'center',
+      wordWrap: { width: 400 },
+    }).setOrigin(0.5, 0)
+    this.guidanceText.setVisible(false)
+    this.reactorPanel.add(this.guidanceText)
+
     // フラスコ / シェイカー（中央）
     const vesselW = 110
     const vesselH = 170
@@ -676,6 +693,7 @@ export class CounterScene extends Phaser.Scene {
   }
 
   private refreshChoiceButtons() {
+    this.clearGuidance()
     // 材料は動詞が「入れる」のときだけ有効。それ以外は淡く表示して選べない
     const materialEnabled = this.selectedVerb === 'add'
     this.materialButtons.forEach((btn, id) => {
@@ -968,10 +986,9 @@ export class CounterScene extends Phaser.Scene {
       return
     }
 
-    if (this.selectedVerb === null || this.selectedOperation === null) {
-      return
-    }
-    if (this.selectedVerb === 'add' && this.selectedMaterial === null) {
+    const missing = getMissingSelection(this.selectedVerb, this.selectedMaterial, this.selectedOperation)
+    if (missing !== null) {
+      this.showGuidance(missing)
       return
     }
 
@@ -979,15 +996,16 @@ export class CounterScene extends Phaser.Scene {
     const effectiveMaterial: MaterialId = this.selectedVerb === 'add' ? this.selectedMaterial! : 'none'
 
     const currentStep = this.recipe.steps[this.attempt.currentStepIndex]
+    // ここでは getMissingSelection が null（＝全選択済み）であることを確認済み
     const playerParams = buildStepPlayerParams(
       currentStep,
       effectiveMaterial,
-      this.selectedOperation,
+      this.selectedOperation!,
     )
     const severity = classifyStepChoice(
       currentStep,
       effectiveMaterial,
-      this.selectedOperation,
+      this.selectedOperation!,
     )
 
     this.isExecutingStep = true
@@ -1159,6 +1177,28 @@ export class CounterScene extends Phaser.Scene {
     }
   }
 
+  /** 未選択のまま「手順を実行」が押されたとき、欠けている選択をサマリー位置に一時表示する */
+  private showGuidance(missing: MissingSelection) {
+    if (!this.guidanceText) return
+    const messages: Record<MissingSelection, string> = {
+      verb: '操作を選んでください',
+      material: '材料を選んでください',
+      condition: '条件を選んでください',
+    }
+    this.guidanceText.setText(messages[missing])
+    this.guidanceText.setVisible(true)
+    this.selectionSummaryText.setVisible(false)
+    this.guidanceTimer?.destroy()
+    this.guidanceTimer = this.time.delayedCall(1800, () => this.clearGuidance())
+  }
+
+  private clearGuidance() {
+    this.guidanceTimer?.destroy()
+    this.guidanceTimer = undefined
+    this.guidanceText?.setVisible(false)
+    this.selectionSummaryText?.setVisible(true)
+  }
+
   private updateActionButton() {
     const isComplete = this.attempt.currentStepIndex >= this.recipe.steps.length
     const isReady = isComplete || (
@@ -1208,6 +1248,9 @@ export class CounterScene extends Phaser.Scene {
     this.input.keyboard?.removeAllListeners()
     if (this.bubbleTimer) {
       this.bubbleTimer.destroy()
+    }
+    if (this.guidanceTimer) {
+      this.guidanceTimer.destroy()
     }
   }
 }

@@ -102,6 +102,25 @@ export function verbOfOperation(operation: OperationId): VerbId {
   return ALL_CONDITION_OPTIONS.find((o) => o.id === operation)!.verb
 }
 
+/** 「手順を実行」を押した時点でまだ選ばれていない選択層 */
+export type MissingSelection = "verb" | "material" | "condition"
+
+/**
+ * 実行に必要な選択のうち、最初に欠けているものを返す（すべて揃っていれば null）。
+ * 判定順は画面の並び（操作 → 材料 → 条件）に合わせる。
+ * 材料は動詞が「入れる」のときだけ必須。それ以外は自動で「追加しない」になる。
+ */
+export function getMissingSelection(
+  verb: VerbId | null,
+  material: MaterialId | null,
+  operation: OperationId | null,
+): MissingSelection | null {
+  if (verb === null) return "verb"
+  if (verb === "add" && material === null) return "material"
+  if (operation === null) return "condition"
+  return null
+}
+
 /** サマリー表示用の結合ラベル（例: 入れる（標準）） */
 export function operationLabel(operation: OperationId): string {
   const cond = ALL_CONDITION_OPTIONS.find((o) => o.id === operation)!

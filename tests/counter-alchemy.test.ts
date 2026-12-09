@@ -6,6 +6,7 @@ import {
   ALL_CONDITION_OPTIONS,
   buildStepPlayerParams,
   classifyStepChoice,
+  getMissingSelection,
   getLiquidColorForMistakes,
   operationLabel,
   verbOfOperation,
@@ -282,5 +283,32 @@ describe('新規の外し条件の重大度', () => {
     ]
     expect(scoreOf(choices)).toBe(85)
     expect(gradeOf(choices)).toBe('PERFECT')
+  })
+})
+
+describe('getMissingSelection（実行に欠けている選択）', () => {
+  it('何も選んでいなければ操作（動詞）が欠けている', () => {
+    expect(getMissingSelection(null, null, null)).toBe('verb')
+  })
+
+  it('「入れる」以外で条件未選択なら条件が欠けている', () => {
+    expect(getMissingSelection('heat', null, null)).toBe('condition')
+    expect(getMissingSelection('soak', null, null)).toBe('condition')
+    expect(getMissingSelection('filter', null, null)).toBe('condition')
+  })
+
+  it('「入れる」で材料未選択なら、条件より先に材料が欠けている', () => {
+    expect(getMissingSelection('add', null, null)).toBe('material')
+    expect(getMissingSelection('add', null, 'add_standard')).toBe('material')
+  })
+
+  it('「入れる」で材料選択済み・条件未選択なら条件が欠けている', () => {
+    expect(getMissingSelection('add', 'Phosphoric', null)).toBe('condition')
+  })
+
+  it('必要な選択が揃っていれば null（材料は「入れる」のときだけ必須）', () => {
+    expect(getMissingSelection('add', 'Phosphoric', 'add_standard')).toBeNull()
+    expect(getMissingSelection('heat', null, 'heat_warm')).toBeNull()
+    expect(getMissingSelection('filter', null, 'filter_careful')).toBeNull()
   })
 })
