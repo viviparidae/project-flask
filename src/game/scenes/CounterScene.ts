@@ -17,12 +17,20 @@ import { EPISODES, GAME_TITLE_LABEL, getEpisode, getEpisodeDayLabel, getEndScree
 import {
   appendLogLine,
   appendLogSeparator,
-  clampLogScroll,
+  armAdvanceSuppress,
+  clampLogPageIndex,
+  createAdvanceGate,
   createDialogueLog,
   formatLogEntry,
-  getLogMaxScroll,
+  getLogEntryBlockHeight,
+  getLogEntryTextOffsetYPx,
+  getLogInitialPageIndex,
   isLogCloseGuardActive,
+  paginateLogEntries,
+  tryAdvanceThroughGate,
+  type AdvanceGate,
   type DialogueLog,
+  type LogPage,
 } from '../../lib/dialogueLog'
 import {
   VERB_OPTIONS,
@@ -90,19 +98,20 @@ export class CounterScene extends Phaser.Scene {
   private logOpen = false
   private logButton?: Phaser.GameObjects.Container
   private logOverlay?: Phaser.GameObjects.Container
-  private logContent?: Phaser.GameObjects.Container
-  private logMaskFilter?: Phaser.Filters.Mask
-  private logScrollbar?: Phaser.GameObjects.Graphics
-  private logScrollY = 0
-  private logContentHeight = 0
+  private logPageContent?: Phaser.GameObjects.Container
+  private logPages: LogPage[] = []
+  private logPageIndex = 0
+  private logPageLabel?: Phaser.GameObjects.Text
+  private logPrevVisual?: Phaser.GameObjects.Container
+  private logNextVisual?: Phaser.GameObjects.Container
+  private logPrevZone?: Phaser.GameObjects.Zone
+  private logNextZone?: Phaser.GameObjects.Zone
+  private advanceGate: AdvanceGate = createAdvanceGate()
   private logViewX = 0
   private logViewY = 0
   private logViewW = 0
   private logViewH = 0
-  private logDragging = false
   private logClosedAt = 0
-  private logDragStartY = 0
-  private logDragStartScroll = 0
   private typewriterTimer?: Phaser.Time.TimerEvent
 
   // UI 参照
@@ -155,12 +164,11 @@ export class CounterScene extends Phaser.Scene {
       appendLogSeparator(this.dialogueLog, `―― ${getEpisodeDayLabel(this.episodeId)} ――`)
     }
     this.logOpen = false
-    this.logDragging = false
     this.logClosedAt = 0
     this.logOverlay = undefined
-    this.logContent = undefined
-    this.logScrollbar = undefined
-    this.logMaskFilter = undefined
+    this.logPageContent = undefined
+    this.logPages = []
+    this.logPageIndex = 0
     // 初期化
     this.phase = data?.episodeId ? 'dialogue' : 'title'
     this.dialogueState = { ...initialDialogueState }
@@ -261,11 +269,8 @@ export class CounterScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-SPACE', () => this.handlePointerDown())
     this.input.keyboard?.on('keydown-ENTER', () => this.handlePointerDown())
 
-    // 会話ログのスクロール入力（ログ表示中のみ有効）
+    // 会話ログのページ送り入力（ログ表示中のみ有効）
     this.input.on('wheel', this.onLogWheel, this)
-    this.input.on('pointerdown', this.onLogDragStart, this)
-    this.input.on('pointermove', this.onLogDragMove, this)
-    this.input.on('pointerup', this.onLogDragEnd, this)
   }
 
   // ────────────────────────────────────────
@@ -321,11 +326,13 @@ export class CounterScene extends Phaser.Scene {
   // 会話ログ（バックログ）
   //
   // 会話フェーズ（本編・納品後）の右上に「ログ」ボタンを出し、
-  // 表示済みの会話を時系列で振り返れるようにする。開いている間は
-  // 会話の進行入力を受け付けない（handlePointerDown が logOpen を
-  // 見て早期 return する）。スクロールはホイールとドラッグの両対応で、
-  // 開いた直後は最新の行が見える一番下の位置にする（通例の
-  // バックログ挙動）。ログの記録モデルは lib/dialogueLog 側。
+  // 表示済みの会話を時系列で振り返れるようにする。表示はページ
+  // 分割方式（現在のページのエントリだけを生成する）で、開いた
+  // 直後は最新の行がある最終ページを表示する。ページ送りは
+  // 「前へ」「次へ」ボタンとホイール。開いている間は会話の進行
+  // 入力を受け付けない（handlePointerDown のゲートキーパーが
+  // logOpen を見て遮断し、開閉クリックの余波も1回だけ飲み込む）。
+  // ログの記録・分割モデルは lib/dialogueLog 側。
   // ────────────────────────────────────────
   private createLogButton(): Phaser.GameObjects.Container {
     const { width } = this.scale
@@ -391,6 +398,9 @@ export class CounterScene extends Phaser.Scene {
       this.typewriterTimer = undefined
     }
 
+    // 開くクリックの余波（シーン全体ハンドラへの到達）を
+    // ゲートキーパーに1回だけ飲み込ませる
+    armAdvanceSuppress(this.advanceGate)
     this.logOpen = true
     this.buildLogView()
     this.updateLogButtonVisibility()
@@ -403,11 +413,12 @@ export class CounterScene extends Phaser.Scene {
     const panelW = width - panelX * 2
     const panelH = height - panelY * 2
     const headerH = 60
+    const footerH = 56
     const padX = 28
     this.logViewX = panelX + padX
-    this.logViewW = panelW - padX * 2 - 14 // 右端にスクロールバーの余地を取る
+    this.logViewW = panelW - padX * 2
     this.logViewY = panelY + headerH
-    this.logViewH = panelH - headerH - 18
+    this.logViewH = panelH - headerH - footerH
 
     const overlay = this.add.container(0, 0)
     this.logOverlay = overlay
@@ -431,47 +442,11 @@ export class CounterScene extends Phaser.Scene {
     })
     overlay.add(title)
 
-    // 本文（エントリを積み上げ、マスクで表示領域だけを見せる）
-    const content = this.add.container(this.logViewX, this.logViewY)
-    this.logContent = content
-    let y = 0
-    this.dialogueLog.entries.forEach((entry) => {
-      const isSeparator = entry.kind === 'separator'
-      if (isSeparator) y += 6
-      const text = this.add.text(0, y, formatLogEntry(entry), {
-        fontSize: '20px',
-        color: isSeparator ? '#ffd700' : '#e0e0e0',
-        fontFamily: 'system-ui, sans-serif',
-        fontStyle: isSeparator ? 'bold' : 'normal',
-        lineSpacing: 4,
-        wordWrap: { width: this.logViewW, useAdvancedWrap: true },
-      })
-      if (isSeparator) {
-        text.setOrigin(0.5, 0)
-        text.setX(this.logViewW / 2)
-      }
-      content.add(text)
-      y += text.height + (isSeparator ? 16 : 10)
-    })
-    this.logContentHeight = y
-    overlay.add(content)
-
-    // マスク（表示領域の外側は見せない）
-    // Phaser 4 では GeometryMask は Canvas レンダラ専用となり WebGL では
-    // 効かないため、公式の代替である Mask フィルタを使う。
-    // 外部フィルタのマスクはカメラ（ワールド）座標に一致するので、
-    // 表示領域の矩形をそのまま region に指定してクリップする。
-    const masks = Phaser.Actions.AddMaskShape(content, {
-      shape: 'rectangle',
-      aspectRatio: this.logViewW / this.logViewH,
-      scaleMode: 0,
-      region: new Phaser.Geom.Rectangle(this.logViewX, this.logViewY, this.logViewW, this.logViewH),
-    })
-    this.logMaskFilter = masks[0]
-
-    // スクロールバー（setLogScroll で描き直す）
-    this.logScrollbar = this.add.graphics()
-    overlay.add(this.logScrollbar)
+    // ページ分割（マスク／フィルタ／スクロールは使わない。
+    // 現在のページのエントリだけを実オブジェクトとして生成する
+    // ので、非表示エントリは存在せず、構造的にはみ出し得ない）
+    this.logPages = paginateLogEntries(this.dialogueLog.entries, this.logViewW, this.logViewH)
+    this.logPageIndex = getLogInitialPageIndex(this.logPages.length)
 
     // 閉じるボタン（見た目＋Zone。パネル右上に置く）
     const closeW = 110
@@ -497,56 +472,134 @@ export class CounterScene extends Phaser.Scene {
       .on('pointerdown', () => this.closeLog())
     overlay.add(closeZone)
 
-    // 開いた直後は最新の行が見える位置（一番下）までスクロールする
-    this.setLogScroll(getLogMaxScroll(this.logContentHeight, this.logViewH))
+    // ページ送りボタン＋ページ表示（フッター帯）
+    const footerCy = panelY + panelH - footerH / 2
+    const prev = this.createLogNavButton(panelX + padX + 55, footerCy, '前へ')
+    this.logPrevVisual = prev.visual
+    this.logPrevZone = prev.zone
+    prev.zone.on('pointerdown', () => this.turnLogPage(-1))
+    overlay.add([prev.visual, prev.zone])
+    const next = this.createLogNavButton(panelX + panelW - padX - 55, footerCy, '次へ')
+    this.logNextVisual = next.visual
+    this.logNextZone = next.zone
+    next.zone.on('pointerdown', () => this.turnLogPage(1))
+    overlay.add([next.visual, next.zone])
+    this.logPageLabel = this.add.text(panelX + panelW / 2, footerCy, '', {
+      fontSize: '20px',
+      color: '#e0e0e0',
+      fontFamily: 'system-ui, sans-serif',
+    }).setOrigin(0.5)
+    overlay.add(this.logPageLabel)
+
+    this.renderLogPage()
   }
 
-  private setLogScroll(scrollY: number) {
-    this.logScrollY = clampLogScroll(scrollY, this.logContentHeight, this.logViewH)
-    if (this.logContent) {
-      this.logContent.y = this.logViewY - this.logScrollY
+  /** ページ送りボタンの見た目＋ヒット判定 Zone を作る */
+  private createLogNavButton(
+    cx: number,
+    cy: number,
+    label: string,
+  ): { visual: Phaser.GameObjects.Container; zone: Phaser.GameObjects.Zone } {
+    const w = 110
+    const h = 40
+    const visual = this.add.container(cx, cy)
+    const bg = this.add.graphics()
+    bg.fillStyle(0x1c2230, 1)
+    bg.fillRoundedRect(-w / 2, -h / 2, w, h, 10)
+    bg.lineStyle(1.5, 0x64748b, 0.9)
+    bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 10)
+    const labelText = this.add.text(0, 0, label, {
+      fontSize: '20px',
+      color: '#ffffff',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: 'bold',
+    }).setOrigin(0.5)
+    visual.add([bg, labelText])
+    const zone = this.add.zone(cx, cy, w + 16, h + 16)
+    zone.setInteractive({ useHandCursor: true })
+    return { visual, zone }
+  }
+
+  /** 現在のページのエントリだけを描画し直す（他ページは生成しない） */
+  private renderLogPage() {
+    this.logPageContent?.destroy()
+    const content = this.add.container(this.logViewX, this.logViewY)
+    this.logPageContent = content
+    this.logOverlay?.add(content)
+
+    const page = this.logPages[this.logPageIndex]
+    let y = 0
+    if (page) {
+      for (const index of page.entryIndices) {
+        const entry = this.dialogueLog.entries[index]
+        const isSeparator = entry.kind === 'separator'
+        const text = this.add.text(0, y + getLogEntryTextOffsetYPx(entry), formatLogEntry(entry), {
+          fontSize: '20px',
+          color: isSeparator ? '#ffd700' : '#e0e0e0',
+          fontFamily: 'system-ui, sans-serif',
+          fontStyle: isSeparator ? 'bold' : 'normal',
+          lineSpacing: 4,
+          wordWrap: { width: this.logViewW, useAdvancedWrap: true },
+        })
+        if (isSeparator) {
+          text.setOrigin(0.5, 0)
+          text.setX(this.logViewW / 2)
+        }
+        content.add(text)
+        y += getLogEntryBlockHeight(entry, this.logViewW)
+      }
     }
-    this.drawLogScrollbar()
+
+    const total = this.logPages.length
+    this.logPageLabel?.setText(`${this.logPageIndex + 1} / ${total}`)
+    this.refreshLogNavButton(this.logPrevVisual, this.logPrevZone, this.logPageIndex > 0)
+    this.refreshLogNavButton(this.logNextVisual, this.logNextZone, this.logPageIndex < total - 1)
   }
 
-  private drawLogScrollbar() {
-    const gfx = this.logScrollbar
-    if (!gfx) return
-    gfx.clear()
-    const x = this.logViewX + this.logViewW + 5
-    const h = this.logViewH
-    gfx.fillStyle(0xffffff, 0.08)
-    gfx.fillRoundedRect(x, this.logViewY, 5, h, 2)
-    const maxScroll = getLogMaxScroll(this.logContentHeight, this.logViewH)
-    if (maxScroll <= 0 || this.logContentHeight <= 0) return
-    const thumbH = Math.max(28, (h * this.logViewH) / this.logContentHeight)
-    const thumbY = this.logViewY + (h - thumbH) * (this.logScrollY / maxScroll)
-    gfx.fillStyle(0x94a3b8, 0.75)
-    gfx.fillRoundedRect(x, thumbY, 5, thumbH, 2)
+  /** ページ送りボタンの有効／無効（見た目の減光と Zone の活性）を切り替える */
+  private refreshLogNavButton(
+    visual: Phaser.GameObjects.Container | undefined,
+    zone: Phaser.GameObjects.Zone | undefined,
+    enabled: boolean,
+  ) {
+    if (visual) visual.setAlpha(enabled ? 1 : 0.35)
+    if (zone) {
+      if (enabled) zone.setInteractive({ useHandCursor: true })
+      else zone.disableInteractive()
+    }
+  }
+
+  /** ページを前後に送る（範囲外は現在ページに留まる） */
+  private turnLogPage(delta: number) {
+    if (!this.logOpen) return
+    const next = clampLogPageIndex(this.logPageIndex + delta, this.logPages.length)
+    if (next === this.logPageIndex) return
+    this.logPageIndex = next
+    this.renderLogPage()
   }
 
   private closeLog() {
     if (!this.logOpen) return
     this.logOpen = false
-    this.logDragging = false
     // この閉じるクリック自体が、後続のシーン全体 pointerdown ハンドラへ
-    // 届いて会話を進めてしまわないよう、閉じた時刻を記録する
-    // （handlePointerDown がガード時間内は入力を無視する）。
+    // 届いて会話を進めてしまわないよう、ゲートキーパーに1回分の
+    // 抑止を仕込む（時刻に依存しない消費型フラグ）。時間ガードも
+    // 保険として併用する。
+    armAdvanceSuppress(this.advanceGate)
     this.logClosedAt = this.time.now
-    // マスクフィルタはオーバーレイ破棄の前に明示的に外して破棄する
-    const filters = this.logContent?.filters
-    if (filters && this.logMaskFilter) {
-      filters.external.remove(this.logMaskFilter)
-    }
-    this.logMaskFilter = undefined
     this.logOverlay?.destroy()
     this.logOverlay = undefined
-    this.logContent = undefined
-    this.logScrollbar = undefined
+    this.logPageContent = undefined
+    this.logPageLabel = undefined
+    this.logPrevVisual = undefined
+    this.logNextVisual = undefined
+    this.logPrevZone = undefined
+    this.logNextZone = undefined
+    this.logPages = []
     this.updateLogButtonVisibility()
   }
 
-  // ログ表示中のホイールスクロール
+  // ログ表示中のホイールはページ送りに使う
   private onLogWheel(
     _pointer: Phaser.Input.Pointer,
     _gameObjects: Phaser.GameObjects.GameObject[],
@@ -554,26 +607,8 @@ export class CounterScene extends Phaser.Scene {
     deltaY: number,
   ) {
     if (!this.logOpen) return
-    this.setLogScroll(this.logScrollY + deltaY)
-  }
-
-  // ログ表示中のドラッグスクロール（開始）
-  private onLogDragStart(pointer: Phaser.Input.Pointer) {
-    if (!this.logOpen) return
-    this.logDragging = true
-    this.logDragStartY = pointer.y
-    this.logDragStartScroll = this.logScrollY
-  }
-
-  // ログ表示中のドラッグスクロール（移動）
-  private onLogDragMove(pointer: Phaser.Input.Pointer) {
-    if (!this.logOpen || !this.logDragging || !pointer.isDown) return
-    this.setLogScroll(this.logDragStartScroll + (this.logDragStartY - pointer.y))
-  }
-
-  // ログ表示中のドラッグスクロール（終了）
-  private onLogDragEnd() {
-    this.logDragging = false
+    if (deltaY > 0) this.turnLogPage(1)
+    else if (deltaY < 0) this.turnLogPage(-1)
   }
 
   // ────────────────────────────────────────
@@ -1174,10 +1209,11 @@ export class CounterScene extends Phaser.Scene {
   // ポインタダウン処理（フェーズごとに分岐）
   // ────────────────────────────────────────
   private handlePointerDown() {
-    // ログ表示中は会話を進めない（入力はログ側のスクロール等が受け持つ）
-    if (this.logOpen) return
-    // ログを閉じた直後（ガード時間内）は、閉じるクリックの漏れで
-    // 会話が1行進んでしまうのを防ぐため、進行入力を受け付けない
+    // 会話進行の入口はこのゲートキーパーに集約する：
+    // ログ表示中は進めない。ログの開閉をしたクリックの余波は、
+    // 消費型フラグで正確に1回だけ飲み込む。
+    if (!tryAdvanceThroughGate(this.advanceGate, this.logOpen)) return
+    // 保険：ログを閉じた直後のガード時間内も進めない
     if (isLogCloseGuardActive(this.logClosedAt, this.time.now)) return
 
     if (this.isTyping) {
@@ -1722,9 +1758,6 @@ export class CounterScene extends Phaser.Scene {
     this.scale.off('resize', this.onResize, this)
     this.input.off('pointerdown', this.handlePointerDown, this)
     this.input.off('wheel', this.onLogWheel, this)
-    this.input.off('pointerdown', this.onLogDragStart, this)
-    this.input.off('pointermove', this.onLogDragMove, this)
-    this.input.off('pointerup', this.onLogDragEnd, this)
     this.input.keyboard?.removeAllListeners()
     if (this.typewriterTimer) {
       this.typewriterTimer.destroy()
