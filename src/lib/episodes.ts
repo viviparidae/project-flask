@@ -92,3 +92,75 @@ export function getEndScreenButtons(episodeId: EpisodeId): EndScreenButtonDef[] 
   buttons.push({ id: 'restart', label: '最初からやり直す', targetEpisodeId: 'ep01', primary: false })
   return buttons
 }
+
+/** 終了画面ボタンの画面内レイアウト（座標はゲーム内座標） */
+export interface EndScreenButtonLayout {
+  def: EndScreenButtonDef
+  /** ボタン中心の座標 */
+  centerX: number
+  centerY: number
+  /** 見た目のサイズ */
+  width: number
+  /** 見た目の高さ */
+  height: number
+  /** ヒットエリアを見た目の四方に広げる量 */
+  hitPadding: number
+  /** ラベルのフォントサイズ(px) */
+  labelFontSize: number
+  /** 見た目の矩形 */
+  rect: { left: number; top: number; right: number; bottom: number }
+}
+
+function makeEndScreenLayout(
+  def: EndScreenButtonDef,
+  centerX: number,
+  centerY: number,
+  width: number,
+  height: number,
+  hitPadding: number,
+  labelFontSize: number,
+): EndScreenButtonLayout {
+  return {
+    def,
+    centerX,
+    centerY,
+    width,
+    height,
+    hitPadding,
+    labelFontSize,
+    rect: {
+      left: centerX - width / 2,
+      top: centerY - height / 2,
+      right: centerX + width / 2,
+      bottom: centerY + height / 2,
+    },
+  }
+}
+
+/**
+ * 終了画面のボタンレイアウト。
+ *
+ * 2026-12-09 追報告「『次の日へ』を押してもガルド（Ep.1）が来る」への対策。
+ * 旧レイアウトは2ボタンを横並び（間隔48px）にしていたため、スマホの
+ * 実表示（FIT で約0.3倍）では間隔が実質14px程度しかなく、タップ位置の
+ * わずかなずれや WebView の座標ずれで「最初からやり直す」を誤タップし得た。
+ * - 「次の日へ」は画面中央に単独で大きく置く
+ * - 「最初からやり直す」は右下隅の小ボタンにしてプライマリから大きく離す
+ * - ボタンが1つだけ（最終話）の場合は中央に大きく置く
+ */
+export function getEndScreenButtonLayout(
+  buttons: EndScreenButtonDef[],
+  width: number,
+  height: number,
+): EndScreenButtonLayout[] {
+  return buttons.map((def) => {
+    if (def.id === 'restart' && buttons.length > 1) {
+      // セカンダリ：右下隅の小ボタン（プライマリから十分に離す）
+      const w = 240
+      const h = 56
+      return makeEndScreenLayout(def, width - 24 - w / 2, height - 24 - h / 2, w, h, 12, 20)
+    }
+    // プライマリ（または単独ボタン）：画面中央に大きく
+    return makeEndScreenLayout(def, width / 2, height * 0.44, 340, 72, 16, 26)
+  })
+}

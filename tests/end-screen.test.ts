@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   getEndScreenButtons,
+  getEndScreenButtonLayout,
   getEndScreenTitle,
+  type EndScreenButtonLayout,
   type EpisodeId,
 } from '../src/lib/episodes'
 
@@ -64,5 +66,74 @@ describe('終了画面のボタン定義', () => {
   it('タイトルは Ep.1 が「1日目 終了」、最終話が「プロトタイプ終了」', () => {
     expect(getEndScreenTitle('ep01')).toBe('—— 1日目 終了 ——')
     expect(getEndScreenTitle('ep02')).toBe('—— プロトタイプ終了 ——')
+  })
+})
+
+describe('終了画面のボタンレイアウト', () => {
+  const W = 1280
+  const H = 720
+
+  function layoutOf(episodeId: EpisodeId): EndScreenButtonLayout[] {
+    return getEndScreenButtonLayout(getEndScreenButtons(episodeId), W, H)
+  }
+
+  function rectOf(entry: EndScreenButtonLayout, padded = false) {
+    const pad = padded ? entry.hitPadding : 0
+    return {
+      left: entry.rect.left - pad,
+      top: entry.rect.top - pad,
+      right: entry.rect.right + pad,
+      bottom: entry.rect.bottom + pad,
+    }
+  }
+
+  it('Ep.1: 「次の日へ」は画面中央に大きく置かれる', () => {
+    const next = layoutOf('ep01').find((e) => e.def.id === 'next')!
+    expect(next.centerX).toBe(W / 2)
+    expect(next.width).toBeGreaterThanOrEqual(300)
+    expect(next.height).toBeGreaterThanOrEqual(64)
+  })
+
+  it('Ep.1: 「最初からやり直す」は右下隅の小ボタンで、プライマリと重ならず40px以上離れる', () => {
+    const layout = layoutOf('ep01')
+    const next = layout.find((e) => e.def.id === 'next')!
+    const restart = layout.find((e) => e.def.id === 'restart')!
+    // プライマリより小さい
+    expect(restart.width).toBeLessThan(next.width)
+    // 右下隅（中心が画面の右下寄り）
+    expect(restart.centerX).toBeGreaterThan(W * 0.75)
+    expect(restart.centerY).toBeGreaterThan(H * 0.75)
+    // 見た目同士・ヒットエリア同士のどちらでも重ならず、最小距離40px以上
+    for (const padded of [false, true]) {
+      const a = rectOf(next, padded)
+      const b = rectOf(restart, padded)
+      const dx = Math.max(0, Math.max(a.left - b.right, b.left - a.right))
+      const dy = Math.max(0, Math.max(a.top - b.bottom, b.top - a.bottom))
+      expect(dx === 0 && dy === 0).toBe(false) // 重なっていない
+      expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(40)
+    }
+    // プライマリの真下40px以内に「やり直し」が来ないことも個別に固定する
+    const a = rectOf(next)
+    const b = rectOf(restart)
+    const xRangesOverlap = a.left < b.right && b.left < a.right
+    if (xRangesOverlap) {
+      expect(b.top - a.bottom).toBeGreaterThanOrEqual(40)
+    }
+  })
+
+  it('Ep.2: 「最初からやり直す」は中央に大きく単独で置かれる', () => {
+    const layout = layoutOf('ep02')
+    expect(layout).toHaveLength(1)
+    expect(layout[0].centerX).toBe(W / 2)
+    expect(layout[0].width).toBeGreaterThanOrEqual(300)
+    expect(layout[0].height).toBeGreaterThanOrEqual(64)
+  })
+
+  it('ヒットエリアは全ボタンで見た目より広く取られる', () => {
+    for (const id of ['ep01', 'ep02'] as EpisodeId[]) {
+      for (const entry of layoutOf(id)) {
+        expect(entry.hitPadding).toBeGreaterThan(0)
+      }
+    }
   })
 })

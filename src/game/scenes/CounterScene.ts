@@ -13,7 +13,7 @@ import {
   getInitialPostDeliveryNodeId,
   initialDialogueState,
 } from '../../lib/dialogueEngine'
-import { EPISODES, getEpisode, getEndScreenButtons, getEndScreenTitle, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
+import { EPISODES, getEpisode, getEndScreenButtons, getEndScreenButtonLayout, getEndScreenTitle, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
 import {
   VERB_OPTIONS,
   CONDITION_OPTIONS,
@@ -951,43 +951,48 @@ export class CounterScene extends Phaser.Scene {
     this.createEndScreenButtons(buttons)
   }
 
-  // 終了画面専用の大きめボタン群（ボタン以外の場所は反応しない）
+  // 終了画面専用ボタン群（ボタン以外の場所は反応しない）
+  // レイアウトは lib 側（getEndScreenButtonLayout）で定義する：
+  // 「次の日へ」は画面中央に単独で大きく、「最初からやり直す」は右下隅の
+  // 小ボタンに分離する。横並びだとタップ位置のずれで「最初から」を
+  // 誤って押し得るため、両者を近づけない（2026-12-09 追報告への対策）。
+  // 発火は pointerdown（押した瞬間）。ヒットエリアは見た目より広げる。
   private createEndScreenButtons(buttons: EndScreenButtonDef[]) {
     const { width, height } = this.scale
-    const buttonWidth = 340
-    const buttonHeight = 72
-    const gap = 48
-    const totalWidth = buttons.length * buttonWidth + (buttons.length - 1) * gap
-    const startX = width / 2 - totalWidth / 2 + buttonWidth / 2
-    const y = height * 0.44
+    const layout = getEndScreenButtonLayout(buttons, width, height)
 
-    buttons.forEach((def, index) => {
-      const container = this.add.container(startX + index * (buttonWidth + gap), y)
+    layout.forEach(({ def, centerX, centerY, width: w, height: h, hitPadding, labelFontSize }) => {
+      const container = this.add.container(centerX, centerY)
 
       const bg = this.add.graphics()
       if (def.primary) {
         bg.fillStyle(0x2d6a4f, 1)
-        bg.fillRoundedRect(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight, 12)
+        bg.fillRoundedRect(-w / 2, -h / 2, w, h, 12)
         bg.lineStyle(2, 0x4ade80, 0.9)
-        bg.strokeRoundedRect(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight, 12)
+        bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 12)
       } else {
         bg.fillStyle(0x1c2230, 1)
-        bg.fillRoundedRect(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight, 12)
+        bg.fillRoundedRect(-w / 2, -h / 2, w, h, 12)
         bg.lineStyle(2, 0x64748b, 0.9)
-        bg.strokeRoundedRect(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight, 12)
+        bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 12)
       }
 
       const label = this.add.text(0, 0, def.label, {
-        fontSize: '26px',
+        fontSize: `${labelFontSize}px`,
         color: def.primary ? '#ffffff' : '#cbd5e1',
         fontFamily: 'system-ui, sans-serif',
         fontStyle: 'bold',
       }).setOrigin(0.5)
 
       container.add([bg, label])
-      container.setSize(buttonWidth, buttonHeight)
+      container.setSize(w, h)
 
-      const hitArea = new Phaser.Geom.Rectangle(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight)
+      const hitArea = new Phaser.Geom.Rectangle(
+        -w / 2 - hitPadding,
+        -h / 2 - hitPadding,
+        w + hitPadding * 2,
+        h + hitPadding * 2,
+      )
       container.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains)
         .on('pointerdown', () => {
           container.setAlpha(0.7)
