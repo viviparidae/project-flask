@@ -22,12 +22,13 @@ const CORRECT_STEP_PARAMS_EP02: Array<Record<string, string>> = [
   { filtration: 'rinse' },
 ]
 
-/** 正解の手順パラメータ（EP03） */
+/** 正解の手順パラメータ（EP03・化合） */
 const CORRECT_STEP_PARAMS_EP03: Array<Record<string, string>> = [
-  { reagent: 'waste_acid', concentration: 'measured' },
-  { reagent: 'baking_soda', concentration: 'gradual' },
-  { duration: 'indicator_check' },
-  { duration: 'ph_check' },
+  { reagent: 'iron_powder', concentration: 'standard' },
+  { reagent: 'sulfur', concentration: 'standard' },
+  { duration: 'standard' },
+  { temperature: 'hot' },
+  { duration: 'standard' },
 ]
 
 function createPerfectAttempt(recipe: typeof RECIPE_EP01, correctParams: Array<Record<string, string>>) {
@@ -195,7 +196,7 @@ describe('[Phase 3] EP02/EP03 レシピエンジン — 品質評価', () => {
     
     expect(result.isComplete).toBe(true)
     expect(result.qualityTier).toBe('perfect')
-    expect(result.progress.completed).toBe(4)
+    expect(result.progress.completed).toBe(5)
     expect(result.mistakes).toHaveLength(0)
   })
 

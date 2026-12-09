@@ -194,47 +194,54 @@ export const RECIPE_EP02: Recipe = {
 }
 
 // ────────────────────────────────────────
-// エピソード3 レシピ定義（小さな依頼：酸塩基中和）
+// エピソード3 レシピ定義（化合：鉄と硫黄）
 // ────────────────────────────────────────
 export const RECIPE_EP03: Recipe = {
-  id: 'ep03-acid-neutralization',
-  name: '廃酸 中和処理',
-  compound: '炭酸水素ナトリウムによる中和（pH 6〜8、常温）',
+  id: 'ep03-iron-sulfur-combination',
+  name: '鉄と硫黄の化合',
+  compound: '粉末同士の化合反応（Fe ＋ S → FeS）',
+  origin: '来歴：前の仕事先の新人研修で、最初に見せられた実験――粉が、別の物質になる瞬間。',
   ingredients: [
-    '廃硫酸（希薄）— 対象液',
-    '炭酸水素ナトリウム（重曹）— 中和剤',
-    'フェノールフタレイン指示薬 — 終点確認用',
-    '耐酸性容器',
-    'pH試験紙',
+    '鉄粉',
+    '硫黄',
+    '耐熱容器',
+    '磁石 — 反応前後の確認用',
   ],
   steps: [
     {
       id: 0,
-      label: '廃酸の量を測定し、容器に移す',
-      reason: '中和に必要な重曹量を計算するため、正確な体積が必要だから',
+      label: '鉄粉を量り取る',
+      reason: '化合させる鉄の量が、すべての基準になるから',
       actionType: 'add_reagent',
-      correctParams: { reagent: 'waste_acid', concentration: 'measured' },
+      correctParams: { reagent: 'iron_powder', concentration: 'standard' },
     },
     {
       id: 1,
-      label: '重曹を少しずつ加えて撹拌する',
-      reason: '急激な発熱と二酸化炭素発生を防ぎ、安全に中和を進めるから',
+      label: '硫黄を加える',
+      reason: '硫黄が不足すれば鉄が残り、多すぎれば燃え残るから',
       actionType: 'add_reagent',
-      correctParams: { reagent: 'baking_soda', concentration: 'gradual' },
+      correctParams: { reagent: 'sulfur', concentration: 'standard' },
     },
     {
       id: 2,
-      label: '指示薬で色変化（pH 8.2〜）を確認する',
-      reason: 'フェノールフタレインは弱塩基性で紅色になり、中和終点が分かるから',
+      label: 'よく混ぜ合わせ、硫黄を鉄粉全体に行き渡らせる',
+      reason: '粉同士が触れ合っていないところでは、反応が進まないから',
       actionType: 'wait',
-      correctParams: { duration: 'indicator_check' },
+      correctParams: { duration: 'standard' },
     },
     {
       id: 3,
-      label: 'pH試験紙で中性域（6〜8）を最終確認する',
-      reason: '指示薬だけでは微細なpHズレが分からないため、二重確認で安全を担保するから',
+      label: '強火で一点を熱し、点火する。反応は熱を放ちながら自ら進む',
+      reason: '化合の引き金には強い熱が要るが、点火すれば反応熱で自ら進むから',
+      actionType: 'heat',
+      correctParams: { temperature: 'hot' },
+    },
+    {
+      id: 4,
+      label: '反応が行き渡るのを待ち、冷めてから黒い塊を取り出す',
+      reason: '熱が全体に回るまで待たないと、未反応の粉が残るから',
       actionType: 'wait',
-      correctParams: { duration: 'ph_check' },
+      correctParams: { duration: 'standard' },
     },
   ],
   isDangerous: (attempt) => false,

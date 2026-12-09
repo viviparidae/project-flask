@@ -13,7 +13,7 @@ import {
   getInitialPostDeliveryNodeId,
   initialDialogueState,
 } from '../../lib/dialogueEngine'
-import { EPISODES, getEpisode, getEndScreenButtons, getEndScreenButtonLayout, getEndScreenTitle, END_SCREEN_INPUT_LOCKOUT_MS, isEndScreenInputLocked, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
+import { EPISODES, getEpisode, getEndScreenButtons, getEndScreenButtonLayout, getEndScreenTitle, portraitTextureForNode, END_SCREEN_INPUT_LOCKOUT_MS, isEndScreenInputLocked, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
 import {
   VERB_OPTIONS,
   CONDITION_OPTIONS,
@@ -62,6 +62,8 @@ export class CounterScene extends Phaser.Scene {
   private currentOutcomeGrade: string = ''
   private episode: EpisodeDef = EPISODES.ep01
   private episodeId: EpisodeId = 'ep01'
+  /** 現在表示中の立ち絵テクスチャ（会話ノード単位で切り替わる） */
+  private portraitTexture: string = EPISODES.ep01.characterTexture
   private recipe: Recipe = EPISODES.ep01.recipe
   private attempt: RecipeAttempt = createEmptyAttempt()
   private treatmentResult!: TreatmentResult
@@ -111,6 +113,7 @@ export class CounterScene extends Phaser.Scene {
     // エピソード選択（未指定なら Ep.1）
     this.episode = getEpisode(data?.episodeId)
     this.episodeId = this.episode.id
+    this.portraitTexture = this.episode.characterTexture
     this.recipe = this.episode.recipe
     // 初期化
     this.phase = 'dialogue'
@@ -770,8 +773,23 @@ export class CounterScene extends Phaser.Scene {
     const node = nodes[this.dialogueState.nodeId]
     if (!node) return
 
-    // 依頼人登場後は立ち絵を表示
-    if (node.speakerName === this.episode.clientName) this.clientArrived = true
+    // 立ち絵の切り替え（ノードの char 指定／話者で決まる。Ep.1/Ep.2 では変化なし）
+    const texture = portraitTextureForNode(node, this.portraitTexture)
+    if (texture !== this.portraitTexture) {
+      this.portraitTexture = texture
+      this.charImage.setTexture(texture)
+      this.textures.get(texture).setFilter(Phaser.Textures.FilterMode.NEAREST)
+    }
+
+    // 依頼人（または同行者）登場後は立ち絵を表示
+    if (
+      node.char ||
+      node.speaker === 'hans' ||
+      node.speaker === 'leo' ||
+      node.speakerName === this.episode.clientName
+    ) {
+      this.clientArrived = true
+    }
     this.charImage.setVisible(this.phase === 'postDelivery' || this.clientArrived)
 
     // 発言者名
@@ -921,8 +939,10 @@ export class CounterScene extends Phaser.Scene {
     this.postDeliveryNodes = getPostDeliveryNodes(outcomeGrade, this.episodeId)
     this.dialogueState.nodeId = getInitialPostDeliveryNodeId(outcomeGrade)
 
-    // キャラクター（依頼人）を表示
+    // キャラクター（依頼人）を表示（立ち絵は依頼人から再開する）
     this.clientArrived = true
+    this.portraitTexture = this.episode.characterTexture
+    this.charImage.setTexture(this.portraitTexture)
     this.charImage.setVisible(true)
 
     this.showCurrentDialogueNode()

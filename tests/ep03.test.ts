@@ -1,0 +1,237 @@
+import { describe, expect, it } from 'vitest'
+import {
+  MATERIAL_OPTIONS_EP03,
+  buildStepPlayerParams,
+  classifyStepChoice,
+  type MaterialId,
+  type OperationId,
+} from '../src/lib/counterAlchemy'
+import { RECIPE_EP03, createEmptyAttempt, evaluateRecipe, executeStep } from '../src/lib/recipeEngine'
+import { executeTreatment } from '../src/lib/treatmentEngine'
+import { ep03Story, getPostDeliveryNodes, type DialogueNode } from '../src/lib/dialogueEngine'
+import { EPISODES, getEpisode, portraitTextureForNode } from '../src/lib/episodes'
+
+/**
+ * [EP03 化合検証] テーマは「化合」――鉄粉＋硫黄を加熱すると、性質の違う
+ * 硫化鉄になる。決め手は磁石テスト（反応前は吸い付く／反応後は付かない）。
+ * Ep.3 では手順4の「高温」こそが正解条件であり、一律に高温=critical と
+ * 扱う旧来の重大度分類では成立しないことも併せて固定する。
+ *
+ * 正解の選択は RECIPE_EP03 の correctParams から導く:
+ *  1. 鉄粉を 入れる（標準）
+ *  2. 硫黄を 入れる（標準）
+ *  3. 追加しない + 浸透させる（標準時間）
+ *  4. 追加しない + 加熱する（高温）← 点火
+ *  5. 追加しない + 浸透させる（標準時間）
+ */
+
+function runSteps(choices: Array<[MaterialId, OperationId]>) {
+  let attempt = createEmptyAttempt()
+  choices.forEach(([mat, op], idx) => {
+    const step = RECIPE_EP03.steps[idx]
+    const params = buildStepPlayerParams(step, mat, op)
+    attempt = executeStep(RECIPE_EP03, attempt, params, classifyStepChoice(step, mat, op))
+  })
+  return attempt
+}
+
+function scoreOf(choices: Array<[MaterialId, OperationId]>) {
+  return evaluateRecipe(RECIPE_EP03, runSteps(choices)).restorationScore
+}
+
+function gradeOf(choices: Array<[MaterialId, OperationId]>) {
+  return executeTreatment(runSteps(choices), RECIPE_EP03).fate.grade
+}
+
+const PERFECT_CHOICES: Array<[MaterialId, OperationId]> = [
+  ['iron_powder', 'add_standard'],
+  ['sulfur', 'add_standard'],
+  ['none', 'soak_standard'],
+  ['none', 'heat_hot'],
+  ['none', 'soak_standard'],
+]
+
+function withMistakes(mistakes: Partial<Record<number, [MaterialId, OperationId]>>) {
+  return PERFECT_CHOICES.map(
+    (choice, idx) => mistakes[idx] ?? choice,
+  ) as Array<[MaterialId, OperationId]>
+}
+
+describe('EP03 材料選択肢', () => {
+  it('レシピ内2種（鉄粉・硫黄）とレシピ外4種（塩酸・重曹・クエン酸・蒸留水）で構成される', () => {
+    expect(MATERIAL_OPTIONS_EP03.filter((m) => m.inRecipe).map((m) => m.id)).toEqual([
+      'iron_powder',
+      'sulfur',
+    ])
+    expect(MATERIAL_OPTIONS_EP03.filter((m) => !m.inRecipe).map((m) => m.id)).toEqual([
+      'HCl',
+      'baking_soda',
+      'Citric',
+      'water',
+    ])
+    expect(MATERIAL_OPTIONS_EP03).toHaveLength(6)
+  })
+})
+
+describe('EP03 パラメータマッピング', () => {
+  it('手順4の「高温」は点火として正解パラメータになる', () => {
+    expect(buildStepPlayerParams(RECIPE_EP03.steps[3], 'none', 'heat_hot')).toEqual({
+      temperature: 'hot',
+    })
+    expect(classifyStepChoice(RECIPE_EP03.steps[3], 'none', 'heat_hot')).toBe('correct')
+  })
+
+  it('手順3・5の「標準時間の浸透」は duration=standard になる', () => {
+    expect(buildStepPlayerParams(RECIPE_EP03.steps[2], 'none', 'soak_standard')).toEqual({
+      duration: 'standard',
+    })
+    expect(buildStepPlayerParams(RECIPE_EP03.steps[4], 'none', 'soak_standard')).toEqual({
+      duration: 'standard',
+    })
+  })
+})
+
+describe('EP03 グレード判定', () => {
+  it('全手順正解で PERFECT になり、納品後は磁石に何も付かない', () => {
+    const attempt = runSteps(PERFECT_CHOICES)
+    expect(attempt.mistakeCount).toBe(0)
+    expect(scoreOf(PERFECT_CHOICES)).toBe(100)
+    expect(gradeOf(PERFECT_CHOICES)).toBe('PERFECT')
+
+    const nodes = getPostDeliveryNodes('PERFECT', 'ep03')
+    expect(nodes.pd01.text).toContain('何も、付かない')
+    expect(nodes.pd02.text).toContain('鉄じゃなくなってる')
+  })
+
+  it('手順4を中温にすると major（不完全反応）で GOOD', () => {
+    const choices = withMistakes({ 3: ['none', 'heat_warm'] })
+    expect(classifyStepChoice(RECIPE_EP03.steps[3], 'none', 'heat_warm')).toBe('major')
+    expect(scoreOf(choices)).toBe(65)
+    expect(gradeOf(choices)).toBe('GOOD')
+
+    const nodes = getPostDeliveryNodes('GOOD', 'ep03')
+    expect(nodes.pd01.text).toContain('わずかに引き寄せられた')
+  })
+
+  it('手順3を高温にすると、正解条件でない高温なので critical のまま', () => {
+    expect(classifyStepChoice(RECIPE_EP03.steps[2], 'none', 'heat_hot')).toBe('critical')
+  })
+
+  it('塩酸1回は critical（悪臭事故の布石）で GOOD、2回で DAMAGED', () => {
+    const once = withMistakes({ 0: ['HCl', 'add_standard'] })
+    expect(classifyStepChoice(RECIPE_EP03.steps[0], 'HCl', 'add_standard')).toBe('critical')
+    expect(scoreOf(once)).toBe(55)
+    expect(gradeOf(once)).toBe('GOOD')
+
+    const twice = withMistakes({ 0: ['HCl', 'add_standard'], 1: ['HCl', 'add_standard'] })
+    expect(scoreOf(twice)).toBe(10)
+    expect(gradeOf(twice)).toBe('DAMAGED')
+
+    const nodes = getPostDeliveryNodes('DAMAGED', 'ep03')
+    expect(nodes.pd01.text).toContain('悪臭')
+    expect(nodes.pd01.text).toContain('腐った卵')
+  })
+
+  it('正しい材料を濃いめで入れるのは minor', () => {
+    expect(classifyStepChoice(RECIPE_EP03.steps[0], 'iron_powder', 'add_strong')).toBe('minor')
+    expect(classifyStepChoice(RECIPE_EP03.steps[1], 'sulfur', 'add_light')).toBe('minor')
+    const choices = withMistakes({ 0: ['iron_powder', 'add_strong'] })
+    expect(scoreOf(choices)).toBe(85)
+    expect(gradeOf(choices)).toBe('PERFECT')
+  })
+
+  it('無害な誤材料（蒸留水）は major、浸透の短時間も major', () => {
+    expect(classifyStepChoice(RECIPE_EP03.steps[0], 'water', 'add_standard')).toBe('major')
+    expect(classifyStepChoice(RECIPE_EP03.steps[2], 'none', 'soak_quick')).toBe('major')
+    const nodes = getPostDeliveryNodes('PARTIAL', 'ep03')
+    expect(nodes.pd01.text).toContain('まだはっきりと鉄が吸い付いた')
+  })
+})
+
+describe('EP03 レシピの来歴', () => {
+  it('origin が新人研修の実験（粉が別の物質になる瞬間）になっている', () => {
+    expect(RECIPE_EP03.origin).toBeDefined()
+    expect(RECIPE_EP03.origin).toContain('来歴')
+    expect(RECIPE_EP03.origin).toContain('新人研修')
+    expect(RECIPE_EP03.origin).toContain('別の物質')
+  })
+})
+
+describe('EP03 本編会話の構成', () => {
+  it('11ノードで、s01 から全ノードに到達して末尾で終了する', () => {
+    expect(Object.keys(ep03Story)).toHaveLength(11)
+    const visited: DialogueNode[] = []
+    let current: DialogueNode | undefined = ep03Story.s01
+    while (current) {
+      visited.push(current)
+      current = current.nextNodeId ? ep03Story[current.nextNodeId] : undefined
+    }
+    expect(visited).toHaveLength(11)
+    expect(visited[visited.length - 1].nextNodeId).toBeNull()
+  })
+
+  it('立ち絵指定: s01 はハンス、s03 はレオ', () => {
+    expect(ep03Story.s01.char).toBe('hans')
+    expect(ep03Story.s03.char).toBe('leo')
+  })
+
+  it('全グレードの納品後会話が pd01 から到達可能で末尾で終了する', () => {
+    for (const grade of ['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED']) {
+      const nodes = getPostDeliveryNodes(grade, 'ep03')
+      const visited: DialogueNode[] = []
+      let current: DialogueNode | undefined = nodes.pd01
+      while (current) {
+        visited.push(current)
+        current = current.nextNodeId ? nodes[current.nextNodeId] : undefined
+      }
+      expect(visited.length).toBeGreaterThan(0)
+      expect(visited[visited.length - 1].nextNodeId).toBeNull()
+    }
+  })
+
+  it('会話テキストが途中で切れていない（主要ノードの文末を固定）', () => {
+    expect(ep03Story.s10b.text.trimEnd().endsWith('ハンスは息を呑む。')).toBe(true)
+    expect(ep03Story.s05.text).toContain('硫化鉄、FeS')
+    const perfect = getPostDeliveryNodes('PERFECT', 'ep03')
+    expect(perfect.pd11.text).toContain('知りたければ、ここで見ていけ')
+    // 全ノード: 空でなく、読点・中黒など「文の途中」で終わっていないこと
+    // （錬金術師の対人セリフは「〜だ」「〜いけ」の言い切りで終わるのが正）
+    const all: Array<Record<string, DialogueNode>> = [
+      ep03Story,
+      ...['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED'].map((g) => getPostDeliveryNodes(g, 'ep03')),
+    ]
+    for (const set of all) {
+      for (const node of Object.values(set)) {
+        const t = node.text.trimEnd()
+        expect(t.length, `${node.id} が空`).toBeGreaterThan(0)
+        expect(/[、・]$/.test(t), `${node.id} の文末`).toBe(false)
+      }
+    }
+  })
+})
+
+describe('EP03 立ち絵の解決', () => {
+  it('char 指定が最優先される', () => {
+    expect(portraitTextureForNode(ep03Story.s01, 'char-leo')).toBe('char-hans')
+    expect(portraitTextureForNode(ep03Story.s03, 'char-hans')).toBe('char-leo')
+  })
+
+  it('ハンス／レオの発話では話者の立ち絵になり、地の文では維持される', () => {
+    expect(portraitTextureForNode(ep03Story.s02, 'char-hans')).toBe('char-hans')
+    expect(portraitTextureForNode(ep03Story.s09, 'char-hans')).toBe('char-leo')
+    expect(portraitTextureForNode(ep03Story.s05, 'char-leo')).toBe('char-leo')
+    expect(portraitTextureForNode(ep03Story.s06, 'char-hans')).toBe('char-hans')
+  })
+})
+
+describe('エピソードレジストリ (Ep.3)', () => {
+  it('Ep.3 はハンスの立ち絵・Ep.3 レシピと会話を指す', () => {
+    const ep03 = getEpisode('ep03')
+    expect(ep03.recipe).toBe(RECIPE_EP03)
+    expect(ep03.story).toBe(ep03Story)
+    expect(ep03.materials).toBe(MATERIAL_OPTIONS_EP03)
+    expect(ep03.characterTexture).toBe('char-hans')
+    expect(ep03.clientName).toBe('ハンス')
+    expect(EPISODES.ep03).toBe(ep03)
+  })
+})

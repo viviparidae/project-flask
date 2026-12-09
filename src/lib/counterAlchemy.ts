@@ -9,6 +9,8 @@ export type MaterialId =
   | "safflower"
   | "acetate_buffer"
   | "alum"
+  | "iron_powder"
+  | "sulfur"
   | "none"
 
 /** 操作の第1層：動詞 */
@@ -61,6 +63,16 @@ export const MATERIAL_OPTIONS_EP02: MaterialOption[] = [
   { id: "water", label: "蒸留水", inRecipe: false },
   { id: "HCl", label: "塩酸 (HCl)", inRecipe: false },
   { id: "baking_soda", label: "重曹（炭酸水素Na）", inRecipe: false },
+]
+
+/** エピソード3（化合：鉄と硫黄の実演）の材料選択肢 */
+export const MATERIAL_OPTIONS_EP03: MaterialOption[] = [
+  { id: "iron_powder", label: "鉄粉", inRecipe: true },
+  { id: "sulfur", label: "硫黄", inRecipe: true },
+  { id: "HCl", label: "塩酸 (HCl)", inRecipe: false },
+  { id: "baking_soda", label: "重曹（炭酸水素Na）", inRecipe: false },
+  { id: "Citric", label: "クエン酸", inRecipe: false },
+  { id: "water", label: "蒸留水", inRecipe: false },
 ]
 
 export const VERB_OPTIONS: VerbOption[] = [
@@ -166,8 +178,9 @@ export function buildStepPlayerParams(
     case "heat_cold":
       return { temperature: "cold" }
     case "heat_warm":
-      // 「中温」は手順が指定する温度域を指す（Ep.2 の水洗い "rinse" 等と同様、手順固有の指定に対応）
-      return { temperature: step.correctParams.temperature ?? "warm" }
+      // 「中温」は文字通り warm を指す（Ep.3 の点火手順では正解が高温のため、
+      // 手順指定に引きずられると中温まで正解になってしまう）
+      return { temperature: "warm" }
     case "heat_hot":
       return { temperature: "hot" }
     case "soak_quick":
@@ -187,7 +200,8 @@ export function buildStepPlayerParams(
  * プレイヤーの選択を重大度に分類する。
  * - correct: 正解パラメータと一致
  * - minor: 正しい材料を「濃いめ」または「薄め」で入れただけの軽微な逸脱（濃度が1段ずれただけ）
- * - critical: 塩酸の使用、または高温加熱（依頼時の警告に反する危険なミス）
+ * - critical: 塩酸の使用、または正解条件でない高温加熱（危険なミス）。
+ *   高温が正解の手順（Ep.3 の点火）では高温は correct になり得る
  * - major: それ以外のミス
  */
 export function classifyStepChoice(
@@ -200,7 +214,9 @@ export function classifyStepChoice(
     ([key, expected]) => params[key] === expected,
   )
   if (isCorrect) return "correct"
-  if (material === "HCl" || operation === "heat_hot") return "critical"
+  if (material === "HCl") return "critical"
+  // 高温加熱が危険なのは、その手順の正解温度が高温でない場合に限る
+  if (operation === "heat_hot" && step.correctParams.temperature !== "hot") return "critical"
   if (
     step.actionType === "add_reagent" &&
     (operation === "add_strong" || operation === "add_light") &&

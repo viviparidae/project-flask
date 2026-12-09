@@ -16,6 +16,8 @@ export class PreloadScene extends Phaser.Scene {
     this.load.image('bg-tent', 'assets/bg-tent.png')
     this.load.image('char-gard', 'assets/char-gard.png')
     this.load.image('char-naara', 'assets/char-naara.png')
+    this.load.image('char-hans', 'assets/char-hans.png')
+    this.load.image('char-leo', 'assets/char-leo.png')
     // this.load.audio('sfx-click', 'assets/sfx-click.ogg')
 
     // プログレスバー表示（ベクター描画）

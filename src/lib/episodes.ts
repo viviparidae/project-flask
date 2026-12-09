@@ -6,11 +6,37 @@
  * 新しいエピソードはここに1エントリ追加するだけで組み込める。
  */
 
-import { RECIPE_EP01, RECIPE_EP02, type Recipe } from './recipeEngine'
-import { ep01Story, ep02Story, type DialogueNode } from './dialogueEngine'
-import { MATERIAL_OPTIONS, MATERIAL_OPTIONS_EP02, type MaterialOption } from './counterAlchemy'
+import { RECIPE_EP01, RECIPE_EP02, RECIPE_EP03, type Recipe } from './recipeEngine'
+import { ep01Story, ep02Story, ep03Story, type CharId, type DialogueNode } from './dialogueEngine'
+import {
+  MATERIAL_OPTIONS,
+  MATERIAL_OPTIONS_EP02,
+  MATERIAL_OPTIONS_EP03,
+  type MaterialOption,
+} from './counterAlchemy'
 
-export type EpisodeId = 'ep01' | 'ep02'
+export type EpisodeId = 'ep01' | 'ep02' | 'ep03'
+
+/** キャラクターID → 立ち絵テクスチャキー（差し替えはここだけ） */
+export const CHAR_TEXTURES: Record<CharId, string> = {
+  gard: 'char-gard',
+  nara: 'char-naara',
+  hans: 'char-hans',
+  leo: 'char-leo',
+}
+
+/**
+ * 会話ノードから表示すべき立ち絵テクスチャを決める。
+ * - ノードに char 指定があればそれを優先する
+ * - ハンス／レオの発話ノードでは、その話者の立ち絵にする
+ * - それ以外（narrator／錬金術師）は現在の立ち絵を維持する
+ */
+export function portraitTextureForNode(node: DialogueNode, currentTexture: string): string {
+  if (node.char) return CHAR_TEXTURES[node.char] ?? currentTexture
+  if (node.speaker === 'hans') return CHAR_TEXTURES.hans
+  if (node.speaker === 'leo') return CHAR_TEXTURES.leo
+  return currentTexture
+}
 
 export type EpisodeDef = {
   id: EpisodeId
@@ -43,11 +69,20 @@ export const EPISODES: Record<EpisodeId, EpisodeDef> = {
     clientName: 'ナーラ',
     characterTexture: 'char-naara',
   },
+  ep03: {
+    id: 'ep03',
+    recipe: RECIPE_EP03,
+    story: ep03Story,
+    materials: MATERIAL_OPTIONS_EP03,
+    clientName: 'ハンス',
+    characterTexture: 'char-hans',
+  },
 }
 
 /** 未知のIDは Ep.1 にフォールバックする */
 export function getEpisode(id: string | undefined | null): EpisodeDef {
-  return id === 'ep02' ? EPISODES.ep02 : EPISODES.ep01
+  if (id && id in EPISODES) return EPISODES[id as EpisodeId]
+  return EPISODES.ep01
 }
 
 // ────────────────────────────────────────
@@ -72,7 +107,7 @@ export interface EndScreenButtonDef {
   primary: boolean
 }
 
-const EPISODE_ORDER: EpisodeId[] = ['ep01', 'ep02']
+const EPISODE_ORDER: EpisodeId[] = ['ep01', 'ep02', 'ep03']
 
 /** 終了画面のタイトル（最終話は「プロトタイプ終了」、それ以外は「N日目 終了」） */
 export function getEndScreenTitle(episodeId: EpisodeId): string {
