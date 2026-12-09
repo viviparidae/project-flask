@@ -244,8 +244,22 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
   })
 
   it('s09 のレオは、実際に語られた「鉄と硫黄」を引く（粉の話は誰もしていない）', () => {
-    expect(ep03Story.s09.text).toContain('鉄と硫黄がくっついて石になる？')
+    expect(ep03Story.s09.text).toContain('鉄と硫黄が一つになって石になる？')
     expect(ep03Story.s09.text).not.toContain('粉と粉')
+  })
+
+  it('「くっつく」は化合と磁石の両義に使わない（化合=一つになる／磁石=付く・吸い付く）', () => {
+    expect(ep03Story.s08.text).toContain('鉄と硫黄は、熱すると一つになって、脆い黒石に変わる')
+    expect(ep03Story.s11.text).toContain('本当に別のものに変わっていれば、磁石には付かなくなるはずだ')
+    const allTexts = [
+      ...Object.values(ep03Story),
+      ...['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED'].flatMap((g) =>
+        Object.values(getPostDeliveryNodes(g, 'ep03')),
+      ),
+    ].map((n) => n.text)
+    for (const text of allTexts) {
+      expect(text).not.toContain('くっつ')
+    }
   })
 
   it('主人公はレオの挑発を取り合わず、依頼人ハンスに向けて実演を始める（無視は行動で示す）', () => {
