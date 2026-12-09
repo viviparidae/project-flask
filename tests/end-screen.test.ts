@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  END_SCREEN_INPUT_LOCKOUT_MS,
   getEndScreenButtons,
   getEndScreenButtonLayout,
   getEndScreenTitle,
+  isEndScreenInputLocked,
   type EndScreenButtonLayout,
   type EpisodeId,
 } from '../src/lib/episodes'
@@ -135,5 +137,19 @@ describe('終了画面のボタンレイアウト', () => {
         expect(entry.hitPadding).toBeGreaterThan(0)
       }
     }
+  })
+})
+
+describe('終了画面の入力ロックアウト', () => {
+  it('ロックアウト時間は 900ms', () => {
+    expect(END_SCREEN_INPUT_LOCKOUT_MS).toBe(900)
+  })
+
+  it('表示直後から 900ms 未満はロックされ、900ms で解除される', () => {
+    expect(isEndScreenInputLocked(0)).toBe(true)
+    expect(isEndScreenInputLocked(450)).toBe(true)
+    expect(isEndScreenInputLocked(899)).toBe(true)
+    expect(isEndScreenInputLocked(900)).toBe(false)
+    expect(isEndScreenInputLocked(5000)).toBe(false)
   })
 })

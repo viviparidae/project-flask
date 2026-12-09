@@ -13,7 +13,7 @@ import {
   getInitialPostDeliveryNodeId,
   initialDialogueState,
 } from '../../lib/dialogueEngine'
-import { EPISODES, getEpisode, getEndScreenButtons, getEndScreenButtonLayout, getEndScreenTitle, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
+import { EPISODES, getEpisode, getEndScreenButtons, getEndScreenButtonLayout, getEndScreenTitle, END_SCREEN_INPUT_LOCKOUT_MS, isEndScreenInputLocked, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
 import {
   VERB_OPTIONS,
   CONDITION_OPTIONS,
@@ -70,6 +70,7 @@ export class CounterScene extends Phaser.Scene {
   private selectedVerb: VerbId | null = null
   private selectedOperation: OperationId | null = null
   private isExecutingStep = false
+  private endScreenShownAt = 0
 
   // UI 参照
   private bgImage!: Phaser.GameObjects.Image
@@ -933,6 +934,7 @@ export class CounterScene extends Phaser.Scene {
     // 終了画面でも画面クリックで再開できると、読み進める勢いのクリックで
     // 意図せず Ep.1 からやり直しになり、Ep.1 が繰り返される事故になる
     this.phase = 'ended'
+    this.endScreenShownAt = this.time.now
     this.messageText.setFontSize(24)
     this.nextButton.setVisible(false)
     this.characterContainer.setVisible(false)
@@ -957,12 +959,25 @@ export class CounterScene extends Phaser.Scene {
   // 小ボタンに分離する。横並びだとタップ位置のずれで「最初から」を
   // 誤って押し得るため、両者を近づけない（2026-12-09 追報告への対策）。
   // 発火は pointerdown（押した瞬間）。ヒットエリアは見た目より広げる。
+  //
+  // ヒット判定は見た目（Graphics＋Text のコンテナ）とは分離した Zone で
+  // 行う。Zone は見た目より一回り大きく、表示リストでも見た目の後
+  // （手前）に置く。旧実装はコンテナ自体を操作対象にしていたが、中央の
+  // 「次の日へ」だけ当たり判定が不安定という報告があったため、判定専用の
+  // オブジェクトに分離して確実に受けるようにした。
+  //
+  // また、終了画面が出てから END_SCREEN_INPUT_LOCKOUT_MS の間は入力を
+  // 一切受け付けない（その間ボタンは薄く表示）。納品後会話をクリックで
+  // 読み進める勢いが終了画面に滑り込み、「次へ」ボタンがあった右下の
+  // 「最初からやり直す」を誤って押すオーバーシュート事故への対策。
   private createEndScreenButtons(buttons: EndScreenButtonDef[]) {
     const { width, height } = this.scale
     const layout = getEndScreenButtonLayout(buttons, width, height)
+    const visuals: Phaser.GameObjects.Container[] = []
 
     layout.forEach(({ def, centerX, centerY, width: w, height: h, hitPadding, labelFontSize }) => {
-      const container = this.add.container(centerX, centerY)
+      // 見た目（操作対象にはしない）
+      const visual = this.add.container(centerX, centerY)
 
       const bg = this.add.graphics()
       if (def.primary) {
@@ -984,22 +999,25 @@ export class CounterScene extends Phaser.Scene {
         fontStyle: 'bold',
       }).setOrigin(0.5)
 
-      container.add([bg, label])
-      container.setSize(w, h)
+      visual.add([bg, label])
+      // ロックアウト中は薄く表示し、解除時に通常の明るさへ戻す
+      visual.setAlpha(0.45)
+      visuals.push(visual)
 
-      const hitArea = new Phaser.Geom.Rectangle(
-        -w / 2 - hitPadding,
-        -h / 2 - hitPadding,
-        w + hitPadding * 2,
-        h + hitPadding * 2,
-      )
-      container.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains)
+      // ヒット判定専用の Zone（見た目より一回り大きく、見た目の手前に置く）
+      const zone = this.add.zone(centerX, centerY, w + hitPadding * 2, h + hitPadding * 2)
+      zone.setInteractive({ useHandCursor: true })
         .on('pointerdown', () => {
-          container.setAlpha(0.7)
+          // ロックアウト中は、読み進める勢いのクリックとして無視する
+          if (isEndScreenInputLocked(this.time.now - this.endScreenShownAt)) return
+          visual.setAlpha(0.7)
           this.scene.restart({ gameState: this.state, episodeId: def.targetEpisodeId })
         })
-        .on('pointerup', () => container.setAlpha(1))
-        .on('pointerout', () => container.setAlpha(1))
+    })
+
+    // ロックアウト解除：ボタンを通常の明るさに戻す
+    this.time.delayedCall(END_SCREEN_INPUT_LOCKOUT_MS, () => {
+      visuals.forEach((visual) => visual.setAlpha(1))
     })
   }
 

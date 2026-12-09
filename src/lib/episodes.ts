@@ -93,6 +93,18 @@ export function getEndScreenButtons(episodeId: EpisodeId): EndScreenButtonDef[] 
   return buttons
 }
 
+/**
+ * 終了画面が表示されてから入力を受け付けるまでの時間（ms）。
+ * 会話はクリックで読み進める作りのため、終了画面が出た直後のクリックは
+ * 読み進める勢いが滑り込んだものとして無視する（オーバーシュート対策）。
+ */
+export const END_SCREEN_INPUT_LOCKOUT_MS = 900
+
+/** 終了画面の表示開始からの経過時間がロックアウト中かどうか */
+export function isEndScreenInputLocked(elapsedMs: number): boolean {
+  return elapsedMs < END_SCREEN_INPUT_LOCKOUT_MS
+}
+
 /** 終了画面ボタンの画面内レイアウト（座標はゲーム内座標） */
 export interface EndScreenButtonLayout {
   def: EndScreenButtonDef
