@@ -101,7 +101,7 @@ describe('EP03 グレード判定', () => {
     const nodes = getPostDeliveryNodes('PERFECT', 'ep03')
     expect(nodes.pd01.text).toContain('粉々に砕けた')
     expect(nodes.pd03.text).toContain('こんな砕け方はしねえ')
-    expect(nodes.pd02.text).toContain('鉄が、石みたいに')
+    expect(nodes.pd02.text).toContain('鉄が脆くなっただけじゃねえか')
   })
 
   it('手順4を中温にすると major（不完全反応）で GOOD', () => {
@@ -284,6 +284,43 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s10.text).toContain('ハンス、見ていてくれ')
     expect(ep03Story.s10b.text).not.toContain('少年は取り合わない')
     expect(ep03Story.s10b.text).toContain('鉄粉と硫黄を混ぜ合わせる')
+  })
+
+  it('PERFECT: レオの「脆くなっただけ」には可逆性で返し、ハンス自身が「鉄じゃねえ」と認める', () => {
+    const nodes = getPostDeliveryNodes('PERFECT', 'ep03')
+    expect(Object.keys(nodes)).toHaveLength(14)
+    expect(nodes.pd02.text).toContain('鉄が脆くなっただけじゃねえか')
+    expect(nodes.pd03.nextNodeId).toBe('pd03b')
+    expect(nodes.pd03b.speaker).toBe('錬金術師')
+    expect(nodes.pd03b.text).toContain('熱して叩けば戻るはずだ')
+    expect(nodes.pd03b.nextNodeId).toBe('pd03c')
+    expect(nodes.pd03c.speaker).toBe('hans')
+    expect(nodes.pd03c.text).toContain('鉄じゃねえ')
+    expect(nodes.pd03c.nextNodeId).toBe('pd03d')
+    expect(nodes.pd03d.speaker).toBe('narrator')
+    expect(nodes.pd03d.nextNodeId).toBe('pd04')
+    const visited: string[] = []
+    let current: DialogueNode | undefined = nodes.pd01
+    while (current) {
+      visited.push(current.id)
+      current = current.nextNodeId ? nodes[current.nextNodeId] : undefined
+    }
+    expect(visited).toEqual([
+      'pd01',
+      'pd02',
+      'pd03',
+      'pd03b',
+      'pd03c',
+      'pd03d',
+      'pd04',
+      'pd05',
+      'pd06',
+      'pd07',
+      'pd08',
+      'pd09',
+      'pd10',
+      'pd11',
+    ])
   })
 
   it('DAMAGED の納品後は6ノードで、末尾 pd06 が錬金術師の誘いになる', () => {
