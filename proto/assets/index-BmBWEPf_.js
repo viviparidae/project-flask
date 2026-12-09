@@ -6959,18 +6959,19 @@ Fe₃O₄とFeCl₂の複合構造。
 彼女にとって、この布は単なる失敗作ではないらしい。
 依頼人の期待を背負って、調合を開始する。`,mood:"neutral",nextNodeId:null}},Pi={s01:{id:"s01",speaker:"narrator",speakerName:"——",text:`昼下がり。若い鍛冶職人と、荷物の少ない少年がテントを訪れた。
 少年の顔は煤け、目は据わっている。`,mood:"neutral",nextNodeId:"s02",char:"hans"},s02:{id:"s02",speaker:"hans",speakerName:"ハンス",text:`「錬金術師さん、頼みがある。俺は鍛冶職人のハンス。
-……いや、その前に、この小僧レオの話を聞いてやってくれ」`,mood:"neutral",nextNodeId:"s03"},s03:{id:"s03",speaker:"leo",speakerName:"レオ",text:`「おれは何もしてねえ！
-炭を運んでただけだ！
-それなのに刃が割れると、全部おれのせいになる！」`,mood:"angry",nextNodeId:"s04",char:"leo"},s04:{id:"s04",speaker:"hans",speakerName:"ハンス",text:`「……割れるんだ、このところ。
-丹精込めた刃が、まるでガラス細工みたいに。
-客は離れ、噂じゃ小僧の呪いだ、俺の腕が落ちただ……」`,mood:"sad",nextNodeId:"s05"},s05:{id:"s05",speaker:"narrator",speakerName:"——",text:`刃の断面を見せてもらう。黒く、脆い層。
+この春から、俺の打つ刃が次々と割れてな。心当たりは、仕入れ先の変わった石炭なんだが……」`,mood:"neutral",nextNodeId:"s03"},s03:{id:"s03",speaker:"leo",speakerName:"レオ",text:`「おれはレオ。ハンスのとこで炭運びをしてた。
+刃が割れるのはおれのせいだ、ってクビになった。何もしてねえ。
+炭に何かあるって言うなら、証明してくれ」`,mood:"angry",nextNodeId:"s04",char:"leo"},s04:{id:"s04",speaker:"hans",speakerName:"ハンス",text:`「……という騒ぎでな。
+俺としちゃ、刃が直りゃそれでいい。
+小僧の疑いも、晴れるなら晴らしてやってくれ」`,mood:"sad",nextNodeId:"s05"},s05:{id:"s05",speaker:"narrator",speakerName:"——",text:`刃の断面を見せてもらう。黒く、脆い層。
 ――硫化鉄、FeS の入り方だ。
 硫黄はどこから来た？ 彼の使う燃料か、鉄そのものか。`,mood:"analytical",nextNodeId:"s06"},s06:{id:"s06",speaker:"錬金術師",speakerName:"（錬金術師）",text:`呪いじゃない。あんたの刃は、中から石みたいに変わってる。
 ……その石炭、どこから買ってる？`,mood:"analytical",nextNodeId:"s07"},s07:{id:"s07",speaker:"hans",speakerName:"ハンス",text:"「山向こうの炭だ。安くて火持ちがいいと聞いて、この春から使い始めた」",mood:"neutral",nextNodeId:"s08"},s08:{id:"s08",speaker:"錬金術師",speakerName:"（錬金術師）",text:`その炭、硫黄を多く含んでるんだろう。
 鉄と硫黄は、熱するとくっついて、脆い黒石に変わる。
 刃の中で起きてるのは、それだ`,mood:"analytical",nextNodeId:"s09"},s09:{id:"s09",speaker:"leo",speakerName:"レオ",text:`「はっ、鉄と硫黄がくっついて石になる？
-魔術の真似事も大概にしろよ」`,mood:"tense",nextNodeId:"s10"},s10:{id:"s10",speaker:"錬金術師",speakerName:"（錬金術師）",text:"……口で言っても分からんだろう。ハンス、見ていてくれ",mood:"neutral",nextNodeId:"s10b"},s10b:{id:"s10b",speaker:"narrator",speakerName:"——",text:`少年は取り合わない。鉄粉に磁石を近づけると、粉は面白いように吸い付いた。
-レオは口をつぐみ、ハンスは息を呑んだ。`,mood:"neutral",nextNodeId:null}},Li={PERFECT:{pd01:{id:"pd01",speaker:"nara",speakerName:"ナーラ",text:`布を受け取ったナーラは、しばらく言葉を失っていた。
+魔術の真似事も大概にしろよ」`,mood:"tense",nextNodeId:"s10"},s10:{id:"s10",speaker:"錬金術師",speakerName:"（錬金術師）",text:"……口で言っても分からんだろう。ハンス、見ていてくれ",mood:"neutral",nextNodeId:"s10b"},s10b:{id:"s10b",speaker:"narrator",speakerName:"——",text:`鉄粉に磁石を近づけると、粉は面白いように吸い付いた。
+レオは口をつぐみ、ハンスは息を呑んだ。`,mood:"neutral",nextNodeId:"s11"},s11:{id:"s11",speaker:"錬金術師",speakerName:"（錬金術師）",text:`では、実演しよう。鉄粉と硫黄を混ぜて熱する。
+本当にくっついて別のものになれば、磁石には付かなくなるはずだ`,mood:"neutral",nextNodeId:null}},Li={PERFECT:{pd01:{id:"pd01",speaker:"nara",speakerName:"ナーラ",text:`布を受け取ったナーラは、しばらく言葉を失っていた。
 
 震える手で、布を光にかざす。
 鮮やかな紅が、絹全体に均一に定着している。
