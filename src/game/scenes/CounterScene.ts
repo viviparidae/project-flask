@@ -13,7 +13,7 @@ import {
   getInitialPostDeliveryNodeId,
   initialDialogueState,
 } from '../../lib/dialogueEngine'
-import { EPISODES, getEpisode, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
+import { EPISODES, getEpisode, getEndScreenButtons, getEndScreenTitle, type EndScreenButtonDef, type EpisodeDef, type EpisodeId } from '../../lib/episodes'
 import {
   VERB_OPTIONS,
   CONDITION_OPTIONS,
@@ -36,6 +36,7 @@ type CounterPhase =
   | 'dialogue'       // 依頼人との会話
   | 'recipe'         // レシピ表示・手順実行
   | 'postDelivery'   // 納品後の反応会話
+  | 'ended'          // エピソード終了画面（操作はボタン限定）
 
 const MOOD_COLOR: Record<string, string> = {
   neutral: '#7a8a9a',
@@ -928,30 +929,73 @@ export class CounterScene extends Phaser.Scene {
 
   private endPrototype() {
     // エピソード終了画面
+    // 操作はボタン限定にする：会話はクリックで読み進める作りのため、
+    // 終了画面でも画面クリックで再開できると、読み進める勢いのクリックで
+    // 意図せず Ep.1 からやり直しになり、Ep.1 が繰り返される事故になる
+    this.phase = 'ended'
     this.messageText.setFontSize(24)
-    this.nextButton.setVisible(true)
+    this.nextButton.setVisible(false)
     this.characterContainer.setVisible(false)
     this.speakerNameText.setVisible(false)
 
-    // 通常の進行ハンドラを外し、終了画面専用のハンドラを設定
+    // 通常の進行ハンドラを外す（終了画面ではボタン以外を押しても何も起きない）
     this.input.off('pointerdown', this.handlePointerDown, this)
 
-    if (this.episodeId === 'ep01') {
-      // 1日目終了：「次の日へ」ボタンで Ep.2 へ。それ以外のクリックは従来通り最初からやり直し
-      this.messageText.setText('—— 1日目 終了 ——\n\n「次の日へ」で翌日の依頼へ進めます。\nそれ以外の場所をクリックすると、最初からやり直せます。')
-      this.nextButtonText.setText('次の日へ')
-      this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        const nextEpisode: EpisodeId = this.nextButton.getBounds().contains(pointer.x, pointer.y) ? 'ep02' : 'ep01'
-        this.scene.restart({ gameState: this.state, episodeId: nextEpisode })
-      }, this)
-    } else {
-      // 最終エピソード終了：クリックで最初（Ep.1）からやり直し
-      this.messageText.setText('—— プロトタイプ終了 ——\n\n画面をクリックで最初からやり直せます。')
-      this.nextButtonText.setText('RESTART')
-      this.input.on('pointerdown', () => {
-        this.scene.restart({ gameState: this.state, episodeId: 'ep01' })
-      }, this)
-    }
+    const buttons = getEndScreenButtons(this.episodeId)
+    const hasNext = buttons.some((b) => b.id === 'next')
+    const guide = hasNext
+      ? '「次の日へ」で翌日の依頼へ進めます。\n「最初からやり直す」で Ep.1 からやり直せます。'
+      : '「最初からやり直す」でもう一度 Ep.1 から遊べます。'
+    this.messageText.setText(`${getEndScreenTitle(this.episodeId)}\n\n${guide}`)
+
+    this.createEndScreenButtons(buttons)
+  }
+
+  // 終了画面専用の大きめボタン群（ボタン以外の場所は反応しない）
+  private createEndScreenButtons(buttons: EndScreenButtonDef[]) {
+    const { width, height } = this.scale
+    const buttonWidth = 340
+    const buttonHeight = 72
+    const gap = 48
+    const totalWidth = buttons.length * buttonWidth + (buttons.length - 1) * gap
+    const startX = width / 2 - totalWidth / 2 + buttonWidth / 2
+    const y = height * 0.44
+
+    buttons.forEach((def, index) => {
+      const container = this.add.container(startX + index * (buttonWidth + gap), y)
+
+      const bg = this.add.graphics()
+      if (def.primary) {
+        bg.fillStyle(0x2d6a4f, 1)
+        bg.fillRoundedRect(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight, 12)
+        bg.lineStyle(2, 0x4ade80, 0.9)
+        bg.strokeRoundedRect(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight, 12)
+      } else {
+        bg.fillStyle(0x1c2230, 1)
+        bg.fillRoundedRect(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight, 12)
+        bg.lineStyle(2, 0x64748b, 0.9)
+        bg.strokeRoundedRect(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight, 12)
+      }
+
+      const label = this.add.text(0, 0, def.label, {
+        fontSize: '26px',
+        color: def.primary ? '#ffffff' : '#cbd5e1',
+        fontFamily: 'system-ui, sans-serif',
+        fontStyle: 'bold',
+      }).setOrigin(0.5)
+
+      container.add([bg, label])
+      container.setSize(buttonWidth, buttonHeight)
+
+      const hitArea = new Phaser.Geom.Rectangle(-buttonWidth / 2, -buttonHeight / 2, buttonWidth, buttonHeight)
+      container.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains)
+        .on('pointerdown', () => {
+          container.setAlpha(0.7)
+          this.scene.restart({ gameState: this.state, episodeId: def.targetEpisodeId })
+        })
+        .on('pointerup', () => container.setAlpha(1))
+        .on('pointerout', () => container.setAlpha(1))
+    })
   }
 
   // ────────────────────────────────────────
