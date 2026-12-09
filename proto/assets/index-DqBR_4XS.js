@@ -6967,11 +6967,11 @@ Fe₃O₄とFeCl₂の複合構造。
 ――硫化鉄、FeS の入り方だ。
 硫黄はどこから来た？ 彼の使う燃料か、鉄そのものか。`,mood:"analytical",nextNodeId:"s06"},s06:{id:"s06",speaker:"錬金術師",speakerName:"（錬金術師）",text:`呪いじゃない。あんたの刃は、中から石みたいに変わってる。
 ……その石炭、どこから買ってる？`,mood:"analytical",nextNodeId:"s07"},s07:{id:"s07",speaker:"hans",speakerName:"ハンス",text:"「山向こうの炭だ。安くて火持ちがいいと聞いて、この春から使い始めた」",mood:"neutral",nextNodeId:"s08"},s08:{id:"s08",speaker:"錬金術師",speakerName:"（錬金術師）",text:`その炭、硫黄を多く含んでるんだろう。
-鉄と硫黄は、熱するとくっついて、脆い黒石に変わる。
-刃の中で起きてるのは、それだ`,mood:"analytical",nextNodeId:"s09"},s09:{id:"s09",speaker:"leo",speakerName:"レオ",text:`「はっ、鉄と硫黄がくっついて石になる？
-魔術の真似事も大概にしろよ」`,mood:"tense",nextNodeId:"s10"},s10:{id:"s10",speaker:"錬金術師",speakerName:"（錬金術師）",text:"……口で言っても分からんだろう。ハンス、見ていてくれ",mood:"neutral",nextNodeId:"s10b"},s10b:{id:"s10b",speaker:"narrator",speakerName:"——",text:`鉄粉に磁石を近づけると、粉は面白いように吸い付いた。
-レオは口をつぐみ、ハンスは息を呑んだ。`,mood:"neutral",nextNodeId:"s11"},s11:{id:"s11",speaker:"錬金術師",speakerName:"（錬金術師）",text:`では、実演しよう。鉄粉と硫黄を混ぜて熱する。
-本当にくっついて別のものになれば、磁石には付かなくなるはずだ`,mood:"neutral",nextNodeId:null}},Li={PERFECT:{pd01:{id:"pd01",speaker:"nara",speakerName:"ナーラ",text:`布を受け取ったナーラは、しばらく言葉を失っていた。
+鉄と硫黄はな、混ぜて熱すると、脆い黒石に変わる。
+あんたの刃の中で起きているのは、それだ`,mood:"analytical",nextNodeId:"s09"},s09:{id:"s09",speaker:"leo",speakerName:"レオ",text:`「はっ、混ぜて熱すると石になる？
+魔術の真似事も大概にしろよ」`,mood:"tense",nextNodeId:"s10"},s10:{id:"s10",speaker:"錬金術師",speakerName:"（錬金術師）",text:"……口で言っても分からんだろう。ハンス、見ていてくれ",mood:"neutral",nextNodeId:"s10b"},s10b:{id:"s10b",speaker:"narrator",speakerName:"——",text:`道具箱から磁石を取り出す。鉄だけを吸い付ける石だ。
+鉄粉に近づけると、粉は面白いように吸い付いた。レオは口をつぐみ、ハンスは息を呑んだ。`,mood:"neutral",nextNodeId:"s11"},s11:{id:"s11",speaker:"錬金術師",speakerName:"（錬金術師）",text:`では、実演しよう。鉄粉と硫黄を混ぜて熱する。
+本当に別のものに変わっていれば、磁石には付かなくなるはずだ`,mood:"neutral",nextNodeId:null}},Li={PERFECT:{pd01:{id:"pd01",speaker:"nara",speakerName:"ナーラ",text:`布を受け取ったナーラは、しばらく言葉を失っていた。
 
 震える手で、布を光にかざす。
 鮮やかな紅が、絹全体に均一に定着している。
