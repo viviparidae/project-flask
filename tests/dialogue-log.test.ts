@@ -6,6 +6,8 @@ import {
   createDialogueLog,
   formatLogEntry,
   getLogMaxScroll,
+  isLogCloseGuardActive,
+  LOG_CLOSE_GUARD_MS,
   type DialogueLogEntry,
 } from '../src/lib/dialogueLog'
 import { ep01Story } from '../src/lib/dialogueEngine'
@@ -110,5 +112,29 @@ describe('ログのスクロール範囲', () => {
     expect(clampLogScroll(399, 900, 500)).toBe(399)
     expect(clampLogScroll(400, 900, 500)).toBe(400)
     expect(clampLogScroll(401, 900, 500)).toBe(400)
+  })
+})
+
+describe('ログを閉じた直後のガード', () => {
+  it('ガード時間は 250ms', () => {
+    expect(LOG_CLOSE_GUARD_MS).toBe(250)
+  })
+
+  it('未記録（closedAt = 0）はガード外', () => {
+    expect(isLogCloseGuardActive(0, 1000)).toBe(false)
+  })
+
+  it('閉じた直後からガード時間内はガード中（境界値）', () => {
+    expect(isLogCloseGuardActive(1000, 1000)).toBe(true)
+    expect(isLogCloseGuardActive(1000, 1000 + LOG_CLOSE_GUARD_MS - 1)).toBe(true)
+  })
+
+  it('ガード時間を過ぎたらガード外（境界値）', () => {
+    expect(isLogCloseGuardActive(1000, 1000 + LOG_CLOSE_GUARD_MS)).toBe(false)
+    expect(isLogCloseGuardActive(1000, 1000 + LOG_CLOSE_GUARD_MS + 1)).toBe(false)
+  })
+
+  it('時計が巻き戻った場合（now < closedAt）はガード外', () => {
+    expect(isLogCloseGuardActive(1000, 999)).toBe(false)
   })
 })

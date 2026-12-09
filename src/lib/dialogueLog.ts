@@ -64,3 +64,25 @@ export function getLogMaxScroll(contentHeight: number, viewHeight: number): numb
 export function clampLogScroll(scrollY: number, contentHeight: number, viewHeight: number): number {
   return Math.min(Math.max(0, scrollY), getLogMaxScroll(contentHeight, viewHeight))
 }
+
+/**
+ * ログを閉じた直後、会話進行入力を抑止するガード時間 (ms)。
+ *
+ * 「閉じる」ボタンの pointerdown は、シーン全体の pointerdown
+ * ハンドラより先に処理される。そのため閉じた瞬間に logOpen が
+ * false へ戻り、同じクリックが会話進行ハンドラにも届いて会話が
+ * 1行進んでしまう。閉じた時刻からこの時間内は会話進行入力を
+ * 無視することで、閉じるクリックの漏れを防ぐ。
+ */
+export const LOG_CLOSE_GUARD_MS = 250
+
+/**
+ * ログを閉じた時刻 closedAt からガード時間内かどうか。
+ * closedAt が 0 以下（未記録）の場合と、時計が巻き戻った
+ * （now < closedAt）場合はガード外として扱う。
+ */
+export function isLogCloseGuardActive(closedAt: number, now: number): boolean {
+  if (closedAt <= 0) return false
+  const elapsed = now - closedAt
+  return elapsed >= 0 && elapsed < LOG_CLOSE_GUARD_MS
+}

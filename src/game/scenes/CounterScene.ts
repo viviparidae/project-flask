@@ -21,6 +21,7 @@ import {
   createDialogueLog,
   formatLogEntry,
   getLogMaxScroll,
+  isLogCloseGuardActive,
   type DialogueLog,
 } from '../../lib/dialogueLog'
 import {
@@ -90,7 +91,7 @@ export class CounterScene extends Phaser.Scene {
   private logButton?: Phaser.GameObjects.Container
   private logOverlay?: Phaser.GameObjects.Container
   private logContent?: Phaser.GameObjects.Container
-  private logMaskGfx?: Phaser.GameObjects.Graphics
+  private logMaskFilter?: Phaser.Filters.Mask
   private logScrollbar?: Phaser.GameObjects.Graphics
   private logScrollY = 0
   private logContentHeight = 0
@@ -99,6 +100,7 @@ export class CounterScene extends Phaser.Scene {
   private logViewW = 0
   private logViewH = 0
   private logDragging = false
+  private logClosedAt = 0
   private logDragStartY = 0
   private logDragStartScroll = 0
   private typewriterTimer?: Phaser.Time.TimerEvent
@@ -154,10 +156,11 @@ export class CounterScene extends Phaser.Scene {
     }
     this.logOpen = false
     this.logDragging = false
+    this.logClosedAt = 0
     this.logOverlay = undefined
     this.logContent = undefined
     this.logScrollbar = undefined
-    this.logMaskGfx = undefined
+    this.logMaskFilter = undefined
     // 初期化
     this.phase = data?.episodeId ? 'dialogue' : 'title'
     this.dialogueState = { ...initialDialogueState }
@@ -454,11 +457,17 @@ export class CounterScene extends Phaser.Scene {
     overlay.add(content)
 
     // マスク（表示領域の外側は見せない）
-    const maskGfx = this.make.graphics({}, false)
-    maskGfx.fillStyle(0xffffff, 1)
-    maskGfx.fillRect(this.logViewX, this.logViewY, this.logViewW, this.logViewH)
-    content.setMask(maskGfx.createGeometryMask())
-    this.logMaskGfx = maskGfx
+    // Phaser 4 では GeometryMask は Canvas レンダラ専用となり WebGL では
+    // 効かないため、公式の代替である Mask フィルタを使う。
+    // 外部フィルタのマスクはカメラ（ワールド）座標に一致するので、
+    // 表示領域の矩形をそのまま region に指定してクリップする。
+    const masks = Phaser.Actions.AddMaskShape(content, {
+      shape: 'rectangle',
+      aspectRatio: this.logViewW / this.logViewH,
+      scaleMode: 0,
+      region: new Phaser.Geom.Rectangle(this.logViewX, this.logViewY, this.logViewW, this.logViewH),
+    })
+    this.logMaskFilter = masks[0]
 
     // スクロールバー（setLogScroll で描き直す）
     this.logScrollbar = this.add.graphics()
@@ -520,12 +529,20 @@ export class CounterScene extends Phaser.Scene {
     if (!this.logOpen) return
     this.logOpen = false
     this.logDragging = false
+    // この閉じるクリック自体が、後続のシーン全体 pointerdown ハンドラへ
+    // 届いて会話を進めてしまわないよう、閉じた時刻を記録する
+    // （handlePointerDown がガード時間内は入力を無視する）。
+    this.logClosedAt = this.time.now
+    // マスクフィルタはオーバーレイ破棄の前に明示的に外して破棄する
+    const filters = this.logContent?.filters
+    if (filters && this.logMaskFilter) {
+      filters.external.remove(this.logMaskFilter)
+    }
+    this.logMaskFilter = undefined
     this.logOverlay?.destroy()
     this.logOverlay = undefined
     this.logContent = undefined
     this.logScrollbar = undefined
-    this.logMaskGfx?.destroy()
-    this.logMaskGfx = undefined
     this.updateLogButtonVisibility()
   }
 
@@ -1159,6 +1176,9 @@ export class CounterScene extends Phaser.Scene {
   private handlePointerDown() {
     // ログ表示中は会話を進めない（入力はログ側のスクロール等が受け持つ）
     if (this.logOpen) return
+    // ログを閉じた直後（ガード時間内）は、閉じるクリックの漏れで
+    // 会話が1行進んでしまうのを防ぐため、進行入力を受け付けない
+    if (isLogCloseGuardActive(this.logClosedAt, this.time.now)) return
 
     if (this.isTyping) {
       // タイプライター中は即座に全文表示
