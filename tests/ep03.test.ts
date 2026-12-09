@@ -243,13 +243,15 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s03.text).toContain('おれはレオ')
   })
 
-  it('s09 のレオは、実際に語られた「鉄と硫黄」を引く（粉の話は誰もしていない）', () => {
-    expect(ep03Story.s09.text).toContain('鉄と硫黄が一つになって石になる？')
+  it('s09 のレオは、実際に語られた主張（混ぜて熱する）を引く（粉の話は誰もしていない）', () => {
+    expect(ep03Story.s09.text).toContain('混ぜて熱すると石になる？')
     expect(ep03Story.s09.text).not.toContain('粉と粉')
   })
 
-  it('「くっつく」は化合と磁石の両義に使わない（化合=一つになる／磁石=付く・吸い付く）', () => {
-    expect(ep03Story.s08.text).toContain('鉄と硫黄は、熱すると一つになって、脆い黒石に変わる')
+  it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／磁石=付く・吸い付く）', () => {
+    expect(ep03Story.s08.text).toContain('鉄と硫黄はな、混ぜて熱すると、脆い黒石に変わる')
+    expect(ep03Story.s08.text).toContain('あんたの刃の中で起きているのは、それだ')
+    expect(ep03Story.s10b.text).toContain('鉄だけを吸い付ける石だ')
     expect(ep03Story.s11.text).toContain('本当に別のものに変わっていれば、磁石には付かなくなるはずだ')
     const allTexts = [
       ...Object.values(ep03Story),
@@ -259,6 +261,7 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     ].map((n) => n.text)
     for (const text of allTexts) {
       expect(text).not.toContain('くっつ')
+      expect(text).not.toContain('一つにな')
     }
   })
 
