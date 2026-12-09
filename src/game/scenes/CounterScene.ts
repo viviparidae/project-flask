@@ -22,14 +22,15 @@ import {
   createAdvanceGate,
   createDialogueLog,
   formatLogEntry,
-  getLogEntryBlockHeight,
+  getLogEntryBlockHeightFromMeasured,
   getLogEntryTextOffsetYPx,
   getLogInitialPageIndex,
   isLogCloseGuardActive,
-  paginateLogEntries,
+  paginateLogHeights,
   tryAdvanceThroughGate,
   type AdvanceGate,
   type DialogueLog,
+  type DialogueLogEntry,
   type LogPage,
 } from '../../lib/dialogueLog'
 import {
@@ -100,6 +101,7 @@ export class CounterScene extends Phaser.Scene {
   private logOverlay?: Phaser.GameObjects.Container
   private logPageContent?: Phaser.GameObjects.Container
   private logPages: LogPage[] = []
+  private logBlockHeights: number[] = []
   private logPageIndex = 0
   private logPageLabel?: Phaser.GameObjects.Text
   private logPrevVisual?: Phaser.GameObjects.Container
@@ -423,11 +425,12 @@ export class CounterScene extends Phaser.Scene {
     const overlay = this.add.container(0, 0)
     this.logOverlay = overlay
 
-    // 暗幕＋パネル本体
+    // 暗幕＋パネル本体（背後の会話が透けないよう、パネルは不透明、
+    // 暗幕も濃いめにする）
     const bg = this.add.graphics()
-    bg.fillStyle(0x05050c, 0.72)
+    bg.fillStyle(0x05050c, 0.85)
     bg.fillRect(0, 0, width, height)
-    bg.fillStyle(0x0d0d1a, 0.97)
+    bg.fillStyle(0x0d0d1a, 1)
     bg.fillRoundedRect(panelX, panelY, panelW, panelH, 12)
     bg.lineStyle(1.5, 0x64748b, 0.7)
     bg.strokeRoundedRect(panelX, panelY, panelW, panelH, 12)
@@ -444,8 +447,10 @@ export class CounterScene extends Phaser.Scene {
 
     // ページ分割（マスク／フィルタ／スクロールは使わない。
     // 現在のページのエントリだけを実オブジェクトとして生成する
-    // ので、非表示エントリは存在せず、構造的にはみ出し得ない）
-    this.logPages = paginateLogEntries(this.dialogueLog.entries, this.logViewW, this.logViewH)
+    // ので、非表示エントリは存在せず、構造的にはみ出し得ない。
+    // 高さは文字幅モデルで見積もらず、各エントリを実測して決める）
+    this.logBlockHeights = this.measureLogBlockHeights()
+    this.logPages = paginateLogHeights(this.logBlockHeights, this.logViewH)
     this.logPageIndex = getLogInitialPageIndex(this.logPages.length)
 
     // 閉じるボタン（見た目＋Zone。パネル右上に置く）
@@ -520,6 +525,36 @@ export class CounterScene extends Phaser.Scene {
     return { visual, zone }
   }
 
+  /** ログのエントリ本文に使う Text スタイル（実測と描画で共有し、寸法を一致させる） */
+  private logEntryTextStyle(entry: DialogueLogEntry): Phaser.Types.GameObjects.Text.TextStyle {
+    const isSeparator = entry.kind === 'separator'
+    return {
+      fontSize: '20px',
+      color: isSeparator ? '#ffd700' : '#e0e0e0',
+      fontFamily: 'system-ui, sans-serif',
+      fontStyle: isSeparator ? 'bold' : 'normal',
+      lineSpacing: 4,
+      wordWrap: { width: this.logViewW, useAdvancedWrap: true },
+    }
+  }
+
+  /**
+   * 各エントリの実描画ブロック高を実測する。
+   * 文字幅モデルによる行数見積もりは Phaser の実際の折り返しと
+   * 一致せず、中間ページで次エントリに重なる不具合が出たため、
+   * ログ表示と同一設定の Text を実際に生成して高さを測る。
+   * 測定用 Text はその場で破棄し、描画は renderLogPage が同じ
+   * 設定で作り直す（同一設定である限り寸法は一致し、重ならない）。
+   */
+  private measureLogBlockHeights(): number[] {
+    return this.dialogueLog.entries.map((entry) => {
+      const probe = this.add.text(0, 0, formatLogEntry(entry), this.logEntryTextStyle(entry))
+      const heightPx = probe.height
+      probe.destroy()
+      return getLogEntryBlockHeightFromMeasured(entry, heightPx)
+    })
+  }
+
   /** 現在のページのエントリだけを描画し直す（他ページは生成しない） */
   private renderLogPage() {
     this.logPageContent?.destroy()
@@ -533,20 +568,18 @@ export class CounterScene extends Phaser.Scene {
       for (const index of page.entryIndices) {
         const entry = this.dialogueLog.entries[index]
         const isSeparator = entry.kind === 'separator'
-        const text = this.add.text(0, y + getLogEntryTextOffsetYPx(entry), formatLogEntry(entry), {
-          fontSize: '20px',
-          color: isSeparator ? '#ffd700' : '#e0e0e0',
-          fontFamily: 'system-ui, sans-serif',
-          fontStyle: isSeparator ? 'bold' : 'normal',
-          lineSpacing: 4,
-          wordWrap: { width: this.logViewW, useAdvancedWrap: true },
-        })
+        const text = this.add.text(
+          0,
+          y + getLogEntryTextOffsetYPx(entry),
+          formatLogEntry(entry),
+          this.logEntryTextStyle(entry),
+        )
         if (isSeparator) {
           text.setOrigin(0.5, 0)
           text.setX(this.logViewW / 2)
         }
         content.add(text)
-        y += getLogEntryBlockHeight(entry, this.logViewW)
+        y += this.logBlockHeights[index]
       }
     }
 
@@ -596,6 +629,7 @@ export class CounterScene extends Phaser.Scene {
     this.logPrevZone = undefined
     this.logNextZone = undefined
     this.logPages = []
+    this.logBlockHeights = []
     this.updateLogButtonVisibility()
   }
 

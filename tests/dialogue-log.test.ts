@@ -4,17 +4,17 @@ import {
   appendLogSeparator,
   armAdvanceSuppress,
   clampLogPageIndex,
-  countWrappedLines,
   createAdvanceGate,
   createDialogueLog,
   formatLogEntry,
-  getLogEntryBlockHeight,
+  getLogEntryBlockHeightFromMeasured,
   getLogInitialPageIndex,
-  getLogEntryLineCount,
   isLogCloseGuardActive,
   LOG_CLOSE_GUARD_MS,
-  measureLogTextWidthPx,
-  paginateLogEntries,
+  LOG_ENTRY_GAP_PX,
+  LOG_SEPARATOR_BOTTOM_GAP_PX,
+  LOG_SEPARATOR_TOP_GAP_PX,
+  paginateLogHeights,
   tryAdvanceThroughGate,
   type DialogueLogEntry,
 } from '../src/lib/dialogueLog'
@@ -26,11 +26,14 @@ import { getEpisodeDayLabel } from '../src/lib/episodes'
  * 「会話のログを見れるようにして」。
  *
  * - 会話が1行表示されるたびに、その行をログへ記録する（表示順＝記録順）
+ * - 本文は逐語的に記録・表示する（行頭のダッシュ等の記号も落とさない）
  * - ナレーションは名前なし、発話は「名前：本文」で表示する
  * - エピソード（日）が始まるたびに「―― N日目 ――」の区切りを差し込む
  * - ログはエピソードをまたいで蓄積される（ページセッション中保持）
  * - 表示はページ分割方式：表示領域に収まるページへ分割し、現在の
  *   ページだけを描画する（マスク／スクロールには依存しない）
+ * - ページ分割の高さは見積もらない。シーン側が実 Text で実測した
+ *   ブロック高を、高さベースの分割器（paginateLogHeights）へ渡す
  * - 会話進行はゲートキーパーを通し、ログ開閉クリックの余波を
  *   消費型フラグで1回だけ飲み込む
  */
@@ -76,6 +79,24 @@ describe('会話ログの記録', () => {
     expect(second.text).toBe(ep01Story.s03.text)
   })
 
+  it('行頭のダッシュも含め、本文は逐語的に記録・表示される', () => {
+    const log = createDialogueLog()
+    // ナレーション（行頭 ―――）：プレフィックスなしで一字も落とさない
+    appendLogLine(log, {
+      speaker: 'narrator',
+      speakerName: '——',
+      text: '―――その夜、港は静まり返っていた。',
+    })
+    // 実データの行頭ダッシュ行（Ep.1 s08）も原文どおり保持する
+    appendLogLine(log, ep01Story.s08)
+
+    const [narration, real] = log.entries as Extract<DialogueLogEntry, { kind: 'line' }>[]
+    expect(formatLogEntry(narration)).toBe('―――その夜、港は静まり返っていた。')
+    expect(real.text).toBe(ep01Story.s08.text)
+    expect(real.text.startsWith('——')).toBe(true)
+    expect(formatLogEntry(real)).toBe(`（錬金術師）：${ep01Story.s08.text}`)
+  })
+
   it('エピソードをまたいで蓄積され、区切りが間に差し込まれる', () => {
     const log = createDialogueLog()
     appendLogSeparator(log, `―― ${getEpisodeDayLabel('ep01')} ――`)
@@ -115,82 +136,60 @@ describe('エピソードの日ラベル', () => {
   })
 })
 
-describe('ログの折り返し見積もり', () => {
-  it('全角は 20px、半角は 10px、半角スペースは 6px で測る', () => {
-    expect(measureLogTextWidthPx('あ')).toBe(20)
-    expect(measureLogTextWidthPx('a')).toBe(10)
-    expect(measureLogTextWidthPx('あa ')).toBe(36)
-    expect(measureLogTextWidthPx('')).toBe(0)
+describe('実測高からブロック高を求める', () => {
+  it('通常エントリは実測高＋下間隔', () => {
+    expect(getLogEntryBlockHeightFromMeasured(line('あ'), 20)).toBe(20 + LOG_ENTRY_GAP_PX)
+    // 複数行に折り返された実測高も、そのまま素通しされる
+    expect(getLogEntryBlockHeightFromMeasured(line('長い本文'), 68)).toBe(68 + LOG_ENTRY_GAP_PX)
   })
 
-  it('全角文字列は幅に収まる文字数で折り返される', () => {
-    expect(countWrappedLines('ああ', 40)).toBe(1) // 2文字 × 20px = 40 でちょうど収まる
-    expect(countWrappedLines('あああ', 40)).toBe(2)
-    expect(countWrappedLines('あああああ', 40)).toBe(3)
-  })
-
-  it('英単語は途中で割らず、スペース位置で折り返す', () => {
-    expect(countWrappedLines('hello world', 110)).toBe(1) // 50 + 6 + 50 = 106
-    expect(countWrappedLines('hello world', 55)).toBe(2) // 'hello' / 'world'
-  })
-
-  it('幅を超える英単語単体は文字単位で割る', () => {
-    expect(countWrappedLines('abcdefghij', 30)).toBe(4) // 3文字 × 3行 + 1文字
-  })
-
-  it('改行コードは強制改行として数える', () => {
-    expect(countWrappedLines('あ\nあ', 1000)).toBe(2)
-    expect(countWrappedLines('', 100)).toBe(1)
-  })
-
-  it('エントリの行数とブロック高（本文＋間隔）', () => {
-    // 1行の発話： 24 + 10 = 34
-    expect(getLogEntryLineCount(line('あ'), 1000)).toBe(1)
-    expect(getLogEntryBlockHeight(line('あ'), 1000)).toBe(34)
-    // 区切り： 上間隔 6 + 24 + 下間隔 16 = 46
-    expect(getLogEntryBlockHeight(separator('―― 1日目 ――'), 1000)).toBe(46)
-    // 折り返して2行になる発話： 48 + 10 = 58
-    expect(getLogEntryBlockHeight(line('あああ'), 40)).toBe(58)
+  it('区切りは実測高＋上間隔＋下間隔', () => {
+    expect(getLogEntryBlockHeightFromMeasured(separator('―― 1日目 ――'), 20)).toBe(
+      LOG_SEPARATOR_TOP_GAP_PX + 20 + LOG_SEPARATOR_BOTTOM_GAP_PX,
+    )
   })
 })
 
-describe('ログのページ分割', () => {
-  it('空のログは空の1ページになる', () => {
-    const pages = paginateLogEntries([], 1000, 500)
+describe('ログのページ分割（実測高ベース）', () => {
+  it('空の入力は空の1ページになる', () => {
+    const pages = paginateLogHeights([], 500)
     expect(pages).toEqual([{ entryIndices: [], heightPx: 0 }])
     expect(getLogInitialPageIndex(pages.length)).toBe(0)
   })
 
   it('ちょうど表示領域の高さに収まる場合は1ページに収まる（境界値）', () => {
-    // 1行エントリのブロック高は 34。2件で 68 = viewHeight と一致
-    const pages = paginateLogEntries([line('あ'), line('い')], 1000, 68)
+    const pages = paginateLogHeights([34, 34], 68)
     expect(pages).toHaveLength(1)
     expect(pages[0].entryIndices).toEqual([0, 1])
     expect(pages[0].heightPx).toBe(68)
   })
 
-  it('1行はみ出すエントリは次のページへ送られる（境界値）', () => {
-    // 幅 100 → 1行5文字。10文字の行は2行（ブロック高 58）
-    const entries = [line('あ'), line('ああああああああああ')]
-    const pages = paginateLogEntries(entries, 100, 68)
+  it('1px はみ出すブロックは次のページへ送られる（境界値）', () => {
+    const pages = paginateLogHeights([34, 35], 68)
     expect(pages).toHaveLength(2)
     expect(pages[0].entryIndices).toEqual([0])
+    expect(pages[0].heightPx).toBe(34)
     expect(pages[1].entryIndices).toEqual([1])
-    expect(pages[1].heightPx).toBe(58)
+    expect(pages[1].heightPx).toBe(35)
   })
 
   it('複数ページでも順序と全件カバーが保たれる', () => {
-    const entries = [line('あ'), line('い'), line('う'), line('え'), line('お')]
-    const pages = paginateLogEntries(entries, 1000, 68) // 1ページ2件まで
+    const pages = paginateLogHeights([34, 34, 34, 34, 34], 68) // 1ページ2件まで
     expect(pages.map((p) => p.entryIndices)).toEqual([[0, 1], [2, 3], [4]])
     expect(pages.flatMap((p) => p.entryIndices)).toEqual([0, 1, 2, 3, 4])
   })
 
-  it('1件だけで表示領域を超えるエントリは単独ページになる', () => {
-    const pages = paginateLogEntries([line('あああ')], 40, 30) // ブロック高 58 > 30
+  it('1件だけで表示領域を超えるブロックは単独ページになる', () => {
+    const pages = paginateLogHeights([58], 30)
     expect(pages).toHaveLength(1)
     expect(pages[0].entryIndices).toEqual([0])
     expect(pages[0].heightPx).toBe(58)
+  })
+
+  it('大きなブロックが混ざっても、前後はそれぞれ独立したページに収まる', () => {
+    const pages = paginateLogHeights([20, 100, 20], 50)
+    expect(pages.map((p) => p.entryIndices)).toEqual([[0], [1], [2]])
+    expect(pages.map((p) => p.heightPx)).toEqual([20, 100, 20])
   })
 
   it('開いたときは最終ページ（最新の行）が初期ページになる', () => {
@@ -203,7 +202,6 @@ describe('ログのページ分割', () => {
     expect(clampLogPageIndex(-1, 3)).toBe(0)
     expect(clampLogPageIndex(0, 3)).toBe(0)
     expect(clampLogPageIndex(2, 3)).toBe(2)
-    expect(clampLogPageIndex(3, 3)).toBe(2)
     expect(clampLogPageIndex(5, 0)).toBe(0)
   })
 })

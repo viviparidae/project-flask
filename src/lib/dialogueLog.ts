@@ -13,6 +13,13 @@
  * しないため、マスクやスクロールに頼らずとも、構造的にパネルの外へ
  * はみ出すことはない。
  *
+ * ページ分割に使う高さは「見積もり」では決めない。文字幅モデルによる
+ * 折り返し行数の推定は Phaser の実際の折り返しと一致せず、中間の
+ * ページで次エントリに重なる不具合が出たため、シーン側がログ表示と
+ * 同一設定の Text オブジェクトで各エントリの実高さを実測し、その
+ * 実測値（＋ここで定義する間隔）を lib の高さベース分割器へ渡す。
+ * 実測と描画が同一設定である限り、重なりは構造的に起こらない。
+ *
  * また、会話進行入力の「ゲートキーパー」もここに置く：
  * ログを開く／閉じる操作のクリックは、ゲームオブジェクト側の
  * ハンドラの後にシーン全体の pointerdown ハンドラへも到達するため、
@@ -39,6 +46,8 @@ export function createDialogueLog(): DialogueLog {
  * 会話ノード1行分をログに記録する。
  * ナレーション（speaker === 'narrator'）は名前なし（speakerName: null）とし、
  * ログ表示では名前プレフィックスを付けない。
+ * 本文は一切加工せず、ノードの文字列を逐語的に保存する
+ * （行頭のダッシュ等の記号もそのまま残す）。
  */
 export function appendLogLine(
   log: DialogueLog,
@@ -61,6 +70,7 @@ export function appendLogSeparator(log: DialogueLog, label: string): void {
  * - 発話： 「名前：本文」
  * - ナレーション： 本文のみ
  * - 区切り： ラベルそのまま
+ * 本文には手を加えない（トリム等は行わない）。
  */
 export function formatLogEntry(entry: DialogueLogEntry): string {
   if (entry.kind === 'separator') return entry.label
@@ -68,20 +78,13 @@ export function formatLogEntry(entry: DialogueLogEntry): string {
 }
 
 // ────────────────────────────────────────
-// ページ分割のための寸法モデル
+// エントリの縦方向レイアウト規則（間隔のみ lib で定義する）
 //
-// ログ表示のフォント metrics（CounterScene の描画と一致させる）：
-// 本文 20px、行間（lineSpacing）4px → 1行の高さは 24px。
-// Phaser の Text の実高さは n 行で 24n - 4 px になるため、
-// ここでは行高を 24n と見積もる（常に実描画以上＝安全側）。
+// 高さそのものはここでは推定しない。シーン側がログ表示と同一設定の
+// Phaser Text で各エントリ本文の実高さを実測し、以下の間隔を加えた
+// 「ブロック高」をページ分割器へ渡す。
 // ────────────────────────────────────────
 
-/** ログ本文のフォントサイズ (px) */
-export const LOG_FONT_SIZE_PX = 20
-/** ログ本文の行間 (px) */
-export const LOG_LINE_SPACING_PX = 4
-/** ログ本文の1行分の高さ (px) */
-export const LOG_LINE_HEIGHT_PX = LOG_FONT_SIZE_PX + LOG_LINE_SPACING_PX
 /** 通常エントリの下に空ける間隔 (px) */
 export const LOG_ENTRY_GAP_PX = 10
 /** 区切りエントリの上に空ける間隔 (px) */
@@ -90,115 +93,17 @@ export const LOG_SEPARATOR_TOP_GAP_PX = 6
 export const LOG_SEPARATOR_BOTTOM_GAP_PX = 16
 
 /**
- * ログ表示フォントにおける1文字の占有幅 (px)。
- * 全角文字はフォントサイズと同幅、半角文字はその半分、
- * 半角スペースは 0.3 倍として見積もる（実描画より狭く見積もらない
- * 安全側の近似。日本語本文の大半は全角＝等幅で正確に一致する）。
+ * 実測した本文の高さから、ページ内でエントリ1件が占有する
+ * 縦幅（ブロック高）を求める。本文ブロック＋前後の間隔を含む。
  */
-function logCharWidthPx(ch: string): number {
-  const cp = ch.codePointAt(0) ?? 0
-  if (cp === 0x20) return LOG_FONT_SIZE_PX * 0.3
-  if (
-    (cp >= 0x1100 && cp <= 0x115f) || // ハングル字母
-    (cp >= 0x2e80 && cp <= 0xa4cf) || // CJK 部首〜漢字・かな
-    (cp >= 0xac00 && cp <= 0xd7a3) || // ハングル音節
-    (cp >= 0xf900 && cp <= 0xfaff) || // CJK 互換漢字
-    (cp >= 0xfe30 && cp <= 0xfe4f) || // CJK 互換形
-    (cp >= 0xff00 && cp <= 0xff60) || // 全角英数・記号
-    (cp >= 0xffe0 && cp <= 0xffe6) || // 全角記号
-    cp === 0x2014 || // —（em dash）
-    cp === 0x2015 || // ―（horizontal bar）
-    cp >= 0x20000 // CJK 拡張 B 以降
-  ) {
-    return LOG_FONT_SIZE_PX
-  }
-  return LOG_FONT_SIZE_PX / 2
-}
-
-/** 文字列の表示幅 (px) の見積もり */
-export function measureLogTextWidthPx(text: string): number {
-  let width = 0
-  for (const ch of text) width += logCharWidthPx(ch)
-  return width
-}
-
-/**
- * '\n' を含まない1セグメントが、幅 maxWidthPx で何行に折り返されるか。
- * 英単語は途中で割らない（単語単体が幅を超える場合のみ文字単位で割る）。
- * 全角文字とスペースの直後は折り返し可能位置とする。
- */
-function countSegmentLines(segment: string, maxWidthPx: number): number {
-  const chars = [...segment]
-  if (chars.length === 0) return 1
-  const widths = chars.map(logCharWidthPx)
-  const prefix: number[] = [0]
-  for (const w of widths) prefix.push(prefix[prefix.length - 1] + w)
-  const rangeWidth = (from: number, toExclusive: number) => prefix[toExclusive] - prefix[from]
-
-  let lines = 1
-  let lineStart = 0
-  let lastBreak = -1 // 折り返し可能位置（この位置で改行できる＝次行の開始候補）
-  let i = 0
-  while (i < chars.length) {
-    if (rangeWidth(lineStart, i + 1) > maxWidthPx && i > lineStart) {
-      if (chars[i] === ' ') {
-        // 行に収まらないスペース自体が改行位置になる（スペースは捨てる）
-        lines++
-        lineStart = i + 1
-        lastBreak = -1
-        i++
-        continue
-      }
-      if (lastBreak > lineStart) {
-        lines++
-        lineStart = lastBreak
-        while (lineStart < chars.length && chars[lineStart] === ' ') lineStart++
-        lastBreak = -1
-        continue // 同じ文字を新しい行で再評価する
-      }
-      // 折り返し可能位置がない（長い英単語など）→ 文字の直前で強制改行
-      lines++
-      lineStart = i
-      lastBreak = -1
-      continue
-    }
-    if (chars[i] === ' ' || logCharWidthPx(chars[i]) >= LOG_FONT_SIZE_PX) {
-      lastBreak = i + 1
-    }
-    i++
-  }
-  return lines
-}
-
-/**
- * テキストが幅 maxWidthPx で折り返されたときの行数。
- * '\n' は強制改行として数える。
- */
-export function countWrappedLines(text: string, maxWidthPx: number): number {
-  if (maxWidthPx <= 0) return 1
-  let total = 0
-  for (const segment of text.split('\n')) {
-    total += countSegmentLines(segment, maxWidthPx)
-  }
-  return total
-}
-
-/** エントリ1件の折り返し後の行数 */
-export function getLogEntryLineCount(entry: DialogueLogEntry, viewWidthPx: number): number {
-  return countWrappedLines(formatLogEntry(entry), viewWidthPx)
-}
-
-/**
- * エントリ1件がページ内で占有する縦幅 (px)。
- * 本文ブロック（行数 × 行高）＋前後の間隔を含む。
- * 実描画の高さ（24n - 4）より常に大きく見積もる安全側の値。
- */
-export function getLogEntryBlockHeight(entry: DialogueLogEntry, viewWidthPx: number): number {
-  const lines = getLogEntryLineCount(entry, viewWidthPx)
+export function getLogEntryBlockHeightFromMeasured(
+  entry: DialogueLogEntry,
+  measuredTextHeightPx: number,
+): number {
   if (entry.kind === 'separator') {
-    return LOG_SEPARATOR_TOP_GAP_PX + lines * LOG_LINE_HEIGHT_PX + LOG_SEPARATOR_BOTTOM_GAP_PX
+    return LOG_SEPARATOR_TOP_GAP_PX + measuredTextHeightPx + LOG_SEPARATOR_BOTTOM_GAP_PX
   }
-  return lines * LOG_LINE_HEIGHT_PX + LOG_ENTRY_GAP_PX
+  return measuredTextHeightPx + LOG_ENTRY_GAP_PX
 }
 
 /** ページ内でのエントリ本文の描画開始オフセット (px)。区切りは上間隔の分だけ下げる */
@@ -207,7 +112,7 @@ export function getLogEntryTextOffsetYPx(entry: DialogueLogEntry): number {
 }
 
 // ────────────────────────────────────────
-// ページ分割
+// ページ分割（実測ブロック高ベース）
 // ────────────────────────────────────────
 
 /** ログの1ページ分（収録エントリのインデックス列と総高） */
@@ -217,25 +122,20 @@ export interface LogPage {
 }
 
 /**
- * ログ全体を表示領域（viewWidthPx × viewHeightPx）に収まるページへ
- * 順序を保ったまま分割する。
+ * エントリごとのブロック高（実測済み）の列を、表示領域の高さに
+ * 収まるページへ順序を保ったまま分割する。
  * - 1ページに収まるエントリは詰め込み、はみ出すエントリから次ページへ送る
  * - ちょうど表示領域の高さと一致する場合はそのページに収まる
- * - 1件だけで表示領域を超えるエントリは、単独で1ページを成す
- *   （現実の会話行では起こらないが、無限ループ回避のための規則）
- * - 空のログは「空の1ページ」を返す（ページ表示を 1 / 1 と扱える）
+ * - 1件だけで表示領域を超えるブロックは、単独で1ページを成す
+ *   （無限ループ回避のための規則）
+ * - 空の入力は「空の1ページ」を返す（ページ表示を 1 / 1 と扱える）
  */
-export function paginateLogEntries(
-  entries: DialogueLogEntry[],
-  viewWidthPx: number,
-  viewHeightPx: number,
-): LogPage[] {
-  if (entries.length === 0) return [{ entryIndices: [], heightPx: 0 }]
+export function paginateLogHeights(blockHeightsPx: number[], viewHeightPx: number): LogPage[] {
+  if (blockHeightsPx.length === 0) return [{ entryIndices: [], heightPx: 0 }]
   const pages: LogPage[] = []
   let current: number[] = []
   let usedPx = 0
-  entries.forEach((entry, index) => {
-    const blockPx = getLogEntryBlockHeight(entry, viewWidthPx)
+  blockHeightsPx.forEach((blockPx, index) => {
     if (current.length > 0 && usedPx + blockPx > viewHeightPx) {
       pages.push({ entryIndices: current, heightPx: usedPx })
       current = []
