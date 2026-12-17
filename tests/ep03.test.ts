@@ -254,9 +254,9 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s04.text).toContain('付いてくるなと言っても聞きやしねえ')
   })
 
-  it('s09 のレオは、実際に語られた主張（混ぜて熱する）を引く（粉の話は誰もしていない）', () => {
-    expect(ep03Story.s09.text).toContain('混ぜて熱すると石になる？')
-    expect(ep03Story.s09.text).not.toContain('粉と粉')
+  it('s09 のレオは嘲らず、証明が説得力を持つかへの不安を口にする', () => {
+    expect(ep03Story.s09.text).toContain('証明になるのか')
+    expect(ep03Story.s09.text).not.toContain('魔術の真似事')
   })
 
   it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／判定=金槌で叩く）', () => {

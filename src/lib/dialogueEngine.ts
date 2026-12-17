@@ -471,7 +471,7 @@ export const ep03Story: Record<string, DialogueNode> = {
     id: 's09',
     speaker: 'leo',
     speakerName: 'レオ',
-    text: '「はっ、混ぜて熱すると石になる？\n魔術の真似事も大概にしろよ」',
+    text: '「……粉を混ぜて熱するだけで、証明になるのか」',
     mood: 'tense',
     nextNodeId: 's10',
   },
