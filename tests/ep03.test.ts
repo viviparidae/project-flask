@@ -239,9 +239,19 @@ describe('エピソードレジストリ (Ep.3)', () => {
 })
 
 describe('台詞の整合性（根拠のない言及をしない）', () => {
-  it('名前の根拠: s02 でハンスが名乗り、s03 でレオが名乗る', () => {
+  it('名前の根拠: s02 でハンスが名乗り、レオの名は s04 でハンスが口にする', () => {
     expect(ep03Story.s02.text).toContain('俺は鍛冶職人のハンス')
-    expect(ep03Story.s03.text).toContain('おれはレオ')
+    expect(ep03Story.s03.text).not.toContain('おれはレオ')
+    expect(ep03Story.s01.text).not.toContain('レオ')
+    expect(ep03Story.s02.text).not.toContain('レオ')
+    expect(ep03Story.s03.text).not.toContain('レオ')
+    expect(ep03Story.s04.text).toContain('炭運びのレオ')
+  })
+
+  it('レオの同行前提: 招かれずに付いてきたことと、雇い手がなくなる動機が示される', () => {
+    expect(ep03Story.s01.text).toContain('勝手に付いて')
+    expect(ep03Story.s03.text).toContain('雇ってくれねえ')
+    expect(ep03Story.s04.text).toContain('付いてくるなと言っても聞きやしねえ')
   })
 
   it('s09 のレオは、実際に語られた主張（混ぜて熱する）を引く（粉の話は誰もしていない）', () => {
