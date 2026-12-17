@@ -423,6 +423,8 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
       expect(nodes.pd06.text).toContain('引きずってきた男のところへ')
     }
     expect(getPostDeliveryNodes('PARTIAL', 'ep03').pd03.text).toContain('引きずってきて悪かった')
+    // pd05 の「誘いを断った」に先立ち、誘い自体が画面上にあること
+    expect(getPostDeliveryNodes('PARTIAL', 'ep03').pd03.text).toContain('鍛冶場に戻ってくれないか')
     const damaged = getPostDeliveryNodes('DAMAGED', 'ep03')
     expect(damaged.pd03.text).toContain('引きずってきて悪かった')
     expect(damaged.pd03.text).toContain('晴れちゃいない')

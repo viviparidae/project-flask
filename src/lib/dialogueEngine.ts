@@ -838,7 +838,7 @@ export const ep03PostDelivery: Record<string, Record<string, DialogueNode>> = {
       id: 'pd03',
       speaker: 'hans',
       speakerName: 'ハンス',
-      text: '「いや、色の変わったところは確かに俺の刃の断面と同じだ。\n信じるよ。炭は変える。……レオ、疑って、引きずってきて悪かった」',
+      text: '「いや、色の変わったところは確かに俺の刃の断面と同じだ。\n信じるよ。炭は変える。……レオ、疑って、引きずってきて悪かった。鍛冶場に戻ってくれないか」',
       mood: 'hopeful',
       nextNodeId: 'pd04',
     },
