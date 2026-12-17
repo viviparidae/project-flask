@@ -291,7 +291,8 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
 
   it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／判定=金槌で叩く）', () => {
     expect(ep03Story.s08.text).not.toContain('すり替え')
-    expect(ep03Story.s08.text).toContain('その炭、硫黄を多く含んでるんだろう')
+    expect(ep03Story.s08.text).toContain('その炭屋、仕入れ先を変えたんだろう')
+    expect(ep03Story.s08.text).toContain('いまの炭は硫黄を多く含んでる')
     expect(ep03Story.s08.text).toContain('鉄と硫黄はな、混ぜて熱すると、脆い黒石に変わる')
     expect(ep03Story.s08.text).toContain('あんたの刃の中で起きているのは、それだ')
     expect(ep03Story.s10b.text).toContain('二つの粉を並べた')
@@ -496,7 +497,7 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(getPostDeliveryNodes('DAMAGED', 'ep03').pd05.char).toBe('leo')
   })
 
-  it('指示語「その石炭／その炭」より前に炭が文脈に入り、炭の変更は s07 で初めて語られる', () => {
+  it('指示語「その石炭／その炭」より前に炭が文脈に入り、炭屋の仕入れ先変更は s07 で初めて語られる', () => {
     const sets: Array<Record<string, DialogueNode>> = [
       ep03Story,
       ...['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED'].map((g) => getPostDeliveryNodes(g, 'ep03')),
@@ -521,14 +522,40 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(firstFuel).toBeGreaterThan(firstCoalContext)
     expect(firstSonoSekitan).toBeGreaterThan(firstFuel)
     expect(firstSonoSumi).toBeGreaterThan(firstFuel)
-    // 炭を変えた事実は、主人公に問われた s07 でハンスが初めて無邪気に語る
+    // 炭屋の仕入れ先変更（炭が軽くなったこと）は、主人公に問われた s07 でハンスが初めて無邪気に語る
     const storyOrder = ['s01', 's02', 's02b', 's03', 's04', 's05', 's06', 's07', 's08']
-    const firstCoalChange = storyOrder.find((id) => ep03Story[id].text.includes('この春から使い始めた'))
+    const firstCoalChange = storyOrder.find((id) => ep03Story[id].text.includes('炭が少し軽くなった'))
     expect(firstCoalChange).toBe('s07')
     for (const id of ['s02', 's03', 's04']) {
       expect(ep03Story[id].text).not.toContain('石炭')
       expect(ep03Story[id].text).not.toContain('炭を変えた')
       expect(ep03Story[id].text).not.toContain('仕入れ先')
+    }
+  })
+
+  it('炭の変更は炭屋の仕入れ先変更で、ハンス自身は炭を変えていない', () => {
+    // ハンスは同じ炭屋から何年も買っており、炭が軽くなったことも流していた
+    expect(ep03Story.s07.text).toContain('いつもの炭屋だ')
+    expect(ep03Story.s07.text).toContain('何年も、同じところから買ってる')
+    expect(ep03Story.s07.text).toContain('炭が少し軽くなった')
+    expect(ep03Story.s07.text).toContain('炭は炭だと思ってた')
+    // 主人公が仕入れ先の変更を言い当てる
+    expect(ep03Story.s08.text).toContain('仕入れ先を変えたんだろう')
+    // 納品後も炭屋の仕入れ先変更として語られる
+    expect(getPostDeliveryNodes('PERFECT', 'ep03').pd03.text).toContain('仕入れ先を変えやがったのか')
+    expect(getPostDeliveryNodes('GOOD', 'ep03').pd03.text).toContain('仕入れ先を変えた炭の硫黄')
+    expect(getPostDeliveryNodes('PARTIAL', 'ep03').pd03.text).toContain('炭屋には仕入れ先を戻させる')
+    // ハンスが自分で炭を切り替えた言い回しは Ep.3 に残っていない
+    const allTexts = [
+      ...Object.values(ep03Story),
+      ...['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED'].flatMap((g) =>
+        Object.values(getPostDeliveryNodes(g, 'ep03')),
+      ),
+    ].map((n) => n.text)
+    for (const text of allTexts) {
+      expect(text).not.toContain('山向こう')
+      expect(text).not.toContain('使い始めた')
+      expect(text).not.toContain('安い石炭')
     }
   })
 })

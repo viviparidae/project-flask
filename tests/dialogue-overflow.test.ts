@@ -140,7 +140,7 @@ function stripWs(s: string): string {
 describe('折り返しモデル（Phaser advancedWordWrap 再現）', () => {
   it('空白のない長い日本語文は文字単位に折り返る（pd03 の再発防止）', () => {
     const pd03 =
-      '「鉄なら、潰れるか伸びるかだ。こんな砕け方はしねえ。……石炭か。この春から使い始めた、安い石炭だ。その中に硫黄が……」'
+      '「鉄なら、潰れるか伸びるかだ。こんな砕け方はしねえ。……石炭か。炭屋の野郎、仕入れ先を変えやがったのか。その中に硫黄が……」'
     expect(advancedWrapLines(pd03, 24)).toBe(2)
     expect(fitSize(pd03)).toBe(24)
   })
