@@ -6957,13 +6957,15 @@ Fe₃O₄とFeCl₂の複合構造。
 
 ナーラは真剣な眼差しで、こちらの手元を見守る。
 彼女にとって、この布は単なる失敗作ではないらしい。
-依頼人の期待を背負って、調合を開始する。`,mood:"neutral",nextNodeId:null}},Pi={s01:{id:"s01",speaker:"narrator",speakerName:"——",text:`昼下がり。若い鍛冶職人と、荷物の少ない少年がテントを訪れた。
-少年の顔は煤け、目は据わっている。`,mood:"neutral",nextNodeId:"s02",char:"hans"},s02:{id:"s02",speaker:"hans",speakerName:"ハンス",text:`「錬金術師さん、頼みがある。俺は鍛冶職人のハンス。
-この春から、俺の打つ刃が次々と割れてな。心当たりは、仕入れ先の変わった石炭なんだが……」`,mood:"neutral",nextNodeId:"s03"},s03:{id:"s03",speaker:"leo",speakerName:"レオ",text:`「おれはレオ。ハンスのとこで炭運びをしてた。
+依頼人の期待を背負って、調合を開始する。`,mood:"neutral",nextNodeId:null}},Pi={s01:{id:"s01",speaker:"narrator",speakerName:"——",text:`夕方。鍛冶職人らしい若い男が訪ねてきた。
+その後ろから、腕組みをした少年が勝手に付いて入ってくる。`,mood:"neutral",nextNodeId:"s02",char:"hans"},s02:{id:"s02",speaker:"hans",speakerName:"ハンス",text:`「錬金術師さん、頼みがある。俺は鍛冶職人のハンス。
+この春から、俺の打つ刃が次々と割れてな。心当たりは、仕入れ先の変わった石炭なんだが……」`,mood:"neutral",nextNodeId:"s03"},s03:{id:"s03",speaker:"leo",speakerName:"レオ",text:`「ハンスのとこで炭運びをしてた。
 刃が割れるのはおれのせいだ、ってクビになった。何もしてねえ。
+このままじゃ、どこの鍛冶場も雇ってくれねえ。
 炭に何かあるって言うなら、証明してくれ」`,mood:"angry",nextNodeId:"s04",char:"leo"},s04:{id:"s04",speaker:"hans",speakerName:"ハンス",text:`「……という騒ぎでな。
+付いてくるなと言っても聞きやしねえ。
 俺としちゃ、刃が直りゃそれでいい。
-小僧の疑いも、晴れるなら晴らしてやってくれ」`,mood:"sad",nextNodeId:"s05"},s05:{id:"s05",speaker:"narrator",speakerName:"——",text:`刃の断面を見せてもらう。黒く、脆い層。
+炭運びのレオの疑いも、晴れるなら晴らしてやってくれ」`,mood:"sad",nextNodeId:"s05"},s05:{id:"s05",speaker:"narrator",speakerName:"——",text:`刃の断面を見せてもらう。黒く、脆い層。
 ――硫化鉄、FeS の入り方だ。
 硫黄はどこから来た？ 彼の使う燃料か、鉄そのものか。`,mood:"analytical",nextNodeId:"s06"},s06:{id:"s06",speaker:"錬金術師",speakerName:"（錬金術師）",text:`呪いじゃない。あんたの刃は、中から石みたいに変わってる。
 ……その石炭、どこから買ってる？`,mood:"analytical",nextNodeId:"s07"},s07:{id:"s07",speaker:"hans",speakerName:"ハンス",text:"「山向こうの炭だ。安くて火持ちがいいと聞いて、この春から使い始めた」",mood:"neutral",nextNodeId:"s08"},s08:{id:"s08",speaker:"錬金術師",speakerName:"（錬金術師）",text:`その炭、硫黄を多く含んでるんだろう。
