@@ -235,7 +235,8 @@ export class CounterScene extends Phaser.Scene {
       color: '#e0e0e0',
       fontFamily: 'system-ui, sans-serif',
       lineSpacing: 4,
-      wordWrap: { width: msgWidth },
+      // 日本語は空白で折り返せないため advanced wrap（basic では長い文が右端からはみ出す）
+      wordWrap: { width: msgWidth, useAdvancedWrap: true },
       align: 'left',
     }).setOrigin(0, 0)
 

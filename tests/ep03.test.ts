@@ -172,9 +172,12 @@ describe('EP03 本編会話の構成', () => {
     expect(visited[visited.length - 1].nextNodeId).toBeNull()
   })
 
-  it('立ち絵指定: s01 はハンス、s03 はレオ', () => {
+  it('立ち絵指定: s01 はハンス、s03 はレオ、実演の宣言はハンス', () => {
     expect(ep03Story.s01.char).toBe('hans')
     expect(ep03Story.s03.char).toBe('leo')
+    expect(ep03Story.s10.char).toBe('hans')
+    expect(ep03Story.s10b.char).toBe('hans')
+    expect(ep03Story.s11.char).toBe('hans')
   })
 
   it('全グレードの納品後会話が pd01 から到達可能で末尾で終了する', () => {
@@ -192,7 +195,7 @@ describe('EP03 本編会話の構成', () => {
   })
 
   it('会話テキストが途中で切れていない（主要ノードの文末を固定）', () => {
-    expect(ep03Story.s10b.text.trimEnd().endsWith('さらさらした粉になった。')).toBe(true)
+    expect(ep03Story.s10b.text.trimEnd().endsWith('どちらも、さらさらした粉だ。')).toBe(true)
     expect(ep03Story.s05.text).toContain('硫化鉄、FeS')
     const perfect = getPostDeliveryNodes('PERFECT', 'ep03')
     expect(perfect.pd11.text).toContain('知りたければ、ここで見ていけ')
@@ -268,7 +271,7 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
   it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／判定=金槌で叩く）', () => {
     expect(ep03Story.s08.text).toContain('鉄と硫黄はな、混ぜて熱すると、脆い黒石に変わる')
     expect(ep03Story.s08.text).toContain('あんたの刃の中で起きているのは、それだ')
-    expect(ep03Story.s10b.text).toContain('灰色の、さらさらした粉になった')
+    expect(ep03Story.s10b.text).toContain('二つの粉を並べた')
     expect(ep03Story.s11.text).toContain('本当に別のものになれば、粉のままではいないはずだ')
     const allTexts = [
       ...Object.values(ep03Story),
@@ -299,7 +302,9 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
   it('主人公はレオの挑発を取り合わず、依頼人ハンスに向けて実演を始める（無視は行動で示す）', () => {
     expect(ep03Story.s10.text).toContain('ハンス、見ていてくれ')
     expect(ep03Story.s10b.text).not.toContain('少年は取り合わない')
-    expect(ep03Story.s10b.text).toContain('鉄粉と硫黄を混ぜ合わせる')
+    // 調合はプレイヤーが行う。s10b で混ぜてしまうと二重調合になる
+    expect(ep03Story.s10b.text).toContain('鉄粉と硫黄、二つの粉を並べた')
+    expect(ep03Story.s10b.text).not.toContain('混ぜ')
   })
 
   it('PERFECT: レオの「脆くなっただけ」には可逆性で返し、ハンス自身が「鉄じゃねえ」と認める', () => {
@@ -405,7 +410,7 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
   it('調合の直前に s11 で実演の目的と成否基準（金槌）が宣言される', () => {
     expect(ep03Story.s10b.nextNodeId).toBe('s11')
     expect(ep03Story.s11.nextNodeId).toBeNull()
-    expect(ep03Story.s11.text).toContain('では、この粉を熱する')
+    expect(ep03Story.s11.text).toContain('では、実演しよう。二つの粉を混ぜて熱する')
     expect(ep03Story.s11.text).toContain('金槌で叩いてみてくれ')
     // 対人セリフでは専門用語「化合」を使わない（言い換えルール）
     expect(ep03Story.s11.text).not.toContain('化合')
@@ -421,6 +426,39 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     const damaged = getPostDeliveryNodes('DAMAGED', 'ep03')
     expect(damaged.pd03.text).toContain('引きずってきて悪かった')
     expect(damaged.pd03.text).toContain('晴れちゃいない')
+  })
+
+  it('小道具の根拠: 割れた刃・金床・金槌は登場時に示される', () => {
+    expect(ep03Story.s04.text).toContain('割れた刃も持ってきた')
+    for (const grade of ['PERFECT', 'GOOD', 'PARTIAL']) {
+      const pd01 = getPostDeliveryNodes(grade, 'ep03').pd01
+      expect(pd01.text, grade).toContain('作業台の小さな金床')
+      expect(pd01.text, grade).toContain('腰の金槌')
+    }
+  })
+
+  it('ハンスの退場と主人公の呼称: 退場が示され、pd04 は「レオ」と呼ぶ', () => {
+    const perfect = getPostDeliveryNodes('PERFECT', 'ep03')
+    expect(perfect.pd07.text).toContain('ハンスは頭を下げて、テントを後にした')
+    expect(perfect.pd04.text).toContain('レオの疑いも、これで晴れたはずだ')
+    expect(perfect.pd04.text).not.toContain('小僧の疑い')
+    const good = getPostDeliveryNodes('GOOD', 'ep03')
+    expect(good.pd06.nextNodeId).toBe('pd06b')
+    expect(good.pd06b.text).toContain('ハンスは頭を下げて、テントを後にした')
+    expect(good.pd06b.nextNodeId).toBe('pd07')
+  })
+
+  it('立ち絵は行為者と一致する（地の文の行為者指定）', () => {
+    const perfect = getPostDeliveryNodes('PERFECT', 'ep03')
+    expect(perfect.pd01.char).toBe('hans')
+    expect(perfect.pd03d.char).toBe('leo')
+    expect(perfect.pd04.char).toBe('hans')
+    expect(perfect.pd07.char).toBe('leo')
+    expect(getPostDeliveryNodes('GOOD', 'ep03').pd01.char).toBe('hans')
+    expect(getPostDeliveryNodes('GOOD', 'ep03').pd06b.char).toBe('leo')
+    expect(getPostDeliveryNodes('PARTIAL', 'ep03').pd01.char).toBe('hans')
+    expect(getPostDeliveryNodes('PARTIAL', 'ep03').pd05.char).toBe('leo')
+    expect(getPostDeliveryNodes('DAMAGED', 'ep03').pd05.char).toBe('leo')
   })
 
   it('指示語「その石炭／その炭」より前に、石炭が通常名詞で登場する', () => {

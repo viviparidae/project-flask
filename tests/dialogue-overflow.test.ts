@@ -4,44 +4,131 @@ import {
   ep01Story,
   ep02PostDelivery,
   ep02Story,
+  ep03PostDelivery,
+  ep03Story,
   type DialogueNode,
 } from '../src/lib/dialogueEngine'
 
 /**
- * 会話テキストのはみ出し回帰テスト（バックログ id 11）
+ * 会話テキストのはみ出し回帰テスト（バックログ id 11 ＋ Ep.3 実プレイ検証 2026-12-17）
  *
  * CounterScene のテキストウィンドウ寸法（1280×720 論理座標）:
  * - 本文の折り返し幅 msgWidth = width - safeL - safeR - 152。
- *   スマホ実測のセーフエリア左右 ≈26px を使うと 1076px。
- * - 本文の表示可能高さ = ウィンドウ下端 (height - safeB - 14) − 本文上端 (height - safeB - 210)
- *   = 196px。本文 24px + lineSpacing 4 = 1行 28px なので 7行 = 196px で余白ゼロとなり、
- *   実フォントの行高ぶれで下端からはみ出す（実機・探索テストで確認）。
- *   よって収容上限は 6 行とする。
+ *   スマホ実測のセーフエリア左右 ≈26px を使うと 1076px（デスクトップは 1128px）。
+ * - 本文の表示可能高さ: fitMessageFont の上限は
+ *   (height - safeB - 14 - 8) - (height - safeB - 210) = 188px。
+ *   Phaser の Text 高さ = 行数×フォントサイズ + lineSpacing(4)×(行数−1)。
+ * - フォントは 24→22→20→18px の順に、収まるまで一段ずつ下げる（fitMessageFont）。
+ *
+ * 折り返しモデルは Phaser 4.2.1 の advancedWordWrap を再現する
+ * （CounterScene の本文 Text は wordWrap.useAdvancedWrap: true）:
+ * - 空白で単語に分け、単語（+末尾空白）を貪欲に配置する。
+ * - 行頭の単語が行幅を超える場合は、収まる最長接頭辞まで文字単位に割り、
+ *   残りは次の行へ送る。日本語の長い文はこれで折り返る。
+ * - basicWordWrap は空白なしの長い単語をそのまま出すため、日本語が右端から
+ *   はみ出す（2026-12-17 実プレイで pd03 が切れた原因）。使わない。
  */
 
-const FONT_SIZE = 24
 const WRAP_WIDTH = 1076
-const MAX_LINES = 6
+const LINE_SPACING = 4
+const MAX_TEXT_HEIGHT = 188
+const FONT_SIZES = [24, 22, 20, 18]
 
 const FULL_WIDTH =
-  /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6\u2014\u2026\u3000-\u303F\u3040-\u30FF\u4E00-\u9FFF]/
+  /[ᄀ-ᅟ⺀-꓏가-퟿豈-﫿︰-﹏＀-｠￠-￦—…　-〿぀-ヿ一-鿿]/
 
-/** 改行区切りの各セグメントを折り返し幅で割り、表示行数を推定する（全角=フォントサイズ、半角=半分） */
-function estimateLines(text: string): number {
-  let lines = 0
-  for (const seg of text.split('\n')) {
-    let w = 0
-    for (const ch of seg) w += FULL_WIDTH.test(ch) ? FONT_SIZE : FONT_SIZE / 2
-    lines += Math.max(1, Math.ceil(w / WRAP_WIDTH))
+/** 文字幅モデル: 全角=フォントサイズ、半角=0.55em（実測より少し大きめの安全側） */
+function charWidth(ch: string, size: number): number {
+  return FULL_WIDTH.test(ch) ? size : size * 0.55
+}
+
+function measure(text: string, size: number): number {
+  let w = 0
+  for (const ch of text) w += charWidth(ch, size)
+  return w
+}
+
+/**
+ * Phaser advancedWordWrap の再現。戻り値は折り返し後の行数。
+ * どの行も WRAP_WIDTH を超えないことを内部で検証する。
+ */
+function advancedWrapLines(text: string, size: number): number {
+  const queue = text.replace(/ +/g, ' ').split('\n')
+  let emitted = 0
+  for (let i = 0; i < queue.length; i++) {
+    const line = queue[i].replace(/^ *|\s*$/g, '')
+    if (measure(line, size) < WRAP_WIDTH) {
+      emitted++
+      continue
+    }
+    const words = line.split(' ')
+    let remaining = WRAP_WIDTH
+    let outWidth = 0
+    for (let j = 0; j < words.length; j++) {
+      const word = words[j]
+      const wordWidth = measure(word + ' ', size)
+      if (wordWidth > remaining) {
+        if (j === 0) {
+          // 行頭: 収まる最長接頭辞まで文字単位に割る（末尾空白は先に削れる）
+          let cut = 0
+          let w = 0
+          for (const ch of word) {
+            const cw = charWidth(ch, size)
+            if (w + cw > remaining) break
+            w += cw
+            cut++
+          }
+          expect(cut, `1文字も入らない: ${word}`).toBeGreaterThan(0)
+          outWidth += w
+          words[j] = word.slice(cut)
+        }
+        const offset = words[j].length ? j : j + 1
+        const remainder = words.slice(offset).join(' ').replace(/[ \n]*$/g, '')
+        if (remainder !== '') queue.splice(i + 1, 0, remainder)
+        break
+      }
+      outWidth += wordWidth
+      remaining -= wordWidth
+    }
+    expect(outWidth, `行幅超過: ${line}`).toBeLessThanOrEqual(WRAP_WIDTH)
+    emitted++
   }
-  return lines
+  return emitted
+}
+
+function textHeight(lines: number, size: number): number {
+  return lines * size + LINE_SPACING * (lines - 1)
+}
+
+/** fitMessageFont と同じ梯子で、収まる最初のサイズを返す（収まらなければ null） */
+function fitSize(text: string): number | null {
+  for (const size of FONT_SIZES) {
+    if (textHeight(advancedWrapLines(text, size), size) <= MAX_TEXT_HEIGHT) return size
+  }
+  return null
 }
 
 function collectOverflows(label: string, nodes: Record<string, DialogueNode>): string[] {
   const bad: string[] = []
   for (const node of Object.values(nodes)) {
-    const lines = estimateLines(node.text)
-    if (lines > MAX_LINES) bad.push(`${label}/${node.id}: 推定${lines}行`)
+    if (fitSize(node.text) === null) {
+      const lines18 = advancedWrapLines(node.text, 18)
+      bad.push(
+        `${label}/${node.id}: 18pxでも${lines18}行 (高さ${textHeight(lines18, 18)}px > ${MAX_TEXT_HEIGHT}px)`,
+      )
+    }
+  }
+  return bad
+}
+
+function collectUnresolved(label: string, sets: Array<Record<string, DialogueNode>>): string[] {
+  const bad: string[] = []
+  for (const nodes of sets) {
+    for (const node of Object.values(nodes)) {
+      if (node.nextNodeId !== null && !nodes[node.nextNodeId]) {
+        bad.push(`${label} ${node.id} -> ${node.nextNodeId}`)
+      }
+    }
   }
   return bad
 }
@@ -50,8 +137,29 @@ function stripWs(s: string): string {
   return s.replace(/\s/g, '')
 }
 
+describe('折り返しモデル（Phaser advancedWordWrap 再現）', () => {
+  it('空白のない長い日本語文は文字単位に折り返る（pd03 の再発防止）', () => {
+    const pd03 =
+      '「鉄なら、潰れるか伸びるかだ。こんな砕け方はしねえ。……石炭か。この春から使い始めた、安い石炭だ。その中に硫黄が……」'
+    expect(advancedWrapLines(pd03, 24)).toBe(2)
+    expect(fitSize(pd03)).toBe(24)
+  })
+
+  it('行幅ぴったりの文は1行、1文字超えると2行になる', () => {
+    // 1076px / 24px = 44.83 → 全角44文字=1056px は1行、45文字=1080px は2行
+    expect(advancedWrapLines('あ'.repeat(44), 24)).toBe(1)
+    expect(advancedWrapLines('あ'.repeat(45), 24)).toBe(2)
+  })
+
+  it('フォントを下げると同じ文の行数が減る（自動縮小の前提）', () => {
+    const long = 'あ'.repeat(90)
+    expect(advancedWrapLines(long, 24)).toBe(3)
+    expect(advancedWrapLines(long, 18)).toBe(2)
+  })
+})
+
 describe('会話テキストのはみ出し防止（id 11）', () => {
-  it('Ep.1 の全会話ノード（本編・納品後、全グレード）が 24px でウィンドウに収まる', () => {
+  it('Ep.1 の全会話ノード（本編・納品後、全グレード）が自動縮小の範囲で収まる', () => {
     const bad: string[] = []
     bad.push(...collectOverflows('story', ep01Story))
     for (const [grade, nodes] of Object.entries(ep01PostDelivery)) {
@@ -65,13 +173,7 @@ describe('会話テキストのはみ出し防止（id 11）', () => {
       ep01Story,
       ...Object.values(ep01PostDelivery),
     ]
-    for (const nodes of sets) {
-      for (const node of Object.values(nodes)) {
-        if (node.nextNodeId !== null) {
-          expect(nodes[node.nextNodeId], `${node.id} -> ${node.nextNodeId}`).toBeDefined()
-        }
-      }
-    }
+    expect(collectUnresolved('ep01', sets)).toEqual([])
   })
 
   it('分割した s06/s08 は文言を変えずに2ノードへ分かれている', () => {
@@ -113,7 +215,7 @@ describe('会話テキストのはみ出し防止（id 11）', () => {
 })
 
 describe('会話テキストのはみ出し防止（Ep.2）', () => {
-  it('Ep.2 の全会話ノード（本編・納品後、全グレード）が 24px でウィンドウに収まる', () => {
+  it('Ep.2 の全会話ノード（本編・納品後、全グレード）が自動縮小の範囲で収まる', () => {
     const bad: string[] = []
     bad.push(...collectOverflows('ep02/story', ep02Story))
     for (const [grade, nodes] of Object.entries(ep02PostDelivery)) {
@@ -127,12 +229,25 @@ describe('会話テキストのはみ出し防止（Ep.2）', () => {
       ep02Story,
       ...Object.values(ep02PostDelivery),
     ]
-    for (const nodes of sets) {
-      for (const node of Object.values(nodes)) {
-        if (node.nextNodeId !== null) {
-          expect(nodes[node.nextNodeId], `ep02 ${node.id} -> ${node.nextNodeId}`).toBeDefined()
-        }
-      }
+    expect(collectUnresolved('ep02', sets)).toEqual([])
+  })
+})
+
+describe('会話テキストのはみ出し防止（Ep.3）', () => {
+  it('Ep.3 の全会話ノード（本編・納品後、全グレード）が自動縮小の範囲で収まる', () => {
+    const bad: string[] = []
+    bad.push(...collectOverflows('ep03/story', ep03Story))
+    for (const [grade, nodes] of Object.entries(ep03PostDelivery)) {
+      bad.push(...collectOverflows(`ep03/post/${grade}`, nodes))
     }
+    expect(bad).toEqual([])
+  })
+
+  it('Ep.3 の全ノードの nextNodeId が同じセット内に解決できる', () => {
+    const sets: Array<Record<string, DialogueNode>> = [
+      ep03Story,
+      ...Object.values(ep03PostDelivery),
+    ]
+    expect(collectUnresolved('ep03', sets)).toEqual([])
   })
 })
