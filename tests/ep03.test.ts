@@ -257,8 +257,11 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s03.speaker).toBe('hans')
     expect(ep03Story.s03.text).toContain('クビにする前に')
     expect(ep03Story.s03.text).toContain('無理に連れてきた')
-    // ハンスの疑いは炭のすり替え（差額の着服）という具体的なもの
-    expect(ep03Story.s03.text).toContain('すり替えて差額をくすねてる')
+    // ハンスは炭を疑わない。変化として見えているのはレオの来訪だけ
+    expect(ep03Story.s02.text).toContain('鉄も、火も、俺の腕も変わっちゃいない')
+    expect(ep03Story.s02.text).not.toContain('石炭なんだが')
+    expect(ep03Story.s03.text).toContain('こいつが来てからだ')
+    expect(ep03Story.s03.text).not.toContain('すり替え')
     expect(ep03Story.s04.text).toContain('俺にも分からねえ')
     expect(ep03Story.s02.text).not.toContain('クビにした')
   })
@@ -287,7 +290,8 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
   })
 
   it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／判定=金槌で叩く）', () => {
-    expect(ep03Story.s08.text).toContain('すり替えの話じゃない')
+    expect(ep03Story.s08.text).not.toContain('すり替え')
+    expect(ep03Story.s08.text).toContain('その炭、硫黄を多く含んでるんだろう')
     expect(ep03Story.s08.text).toContain('鉄と硫黄はな、混ぜて熱すると、脆い黒石に変わる')
     expect(ep03Story.s08.text).toContain('あんたの刃の中で起きているのは、それだ')
     expect(ep03Story.s10b.text).toContain('二つの粉を並べた')
@@ -301,6 +305,8 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     for (const text of allTexts) {
       expect(text).not.toContain('くっつ')
       expect(text).not.toContain('一つにな')
+      expect(text).not.toContain('すり替え')
+      expect(text).not.toContain('くすね')
     }
   })
 
@@ -407,10 +413,11 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(last.text).not.toContain('いつもより')
   })
 
-  it('冒頭の流れ: ハンスが自分の用件（刃と石炭）を先に述べる', () => {
+  it('冒頭の流れ: ハンスが自分の用件（刃）を述べ、炭は疑わない', () => {
     expect(ep03Story.s02.speaker).toBe('hans')
     expect(ep03Story.s02.text).toContain('俺の打つ刃が次々と割れてな')
-    expect(ep03Story.s02.text).toContain('石炭')
+    expect(ep03Story.s02.text).toContain('鉄も、火も、俺の腕も変わっちゃいない')
+    expect(ep03Story.s02.text).not.toContain('石炭')
   })
 
   it('冒頭の流れ: ハンスが疑いと確信のなさを語り、レオは黙っている', () => {
@@ -439,14 +446,14 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     for (const grade of ['PERFECT', 'GOOD']) {
       const nodes = getPostDeliveryNodes(grade, 'ep03')
       expect(nodes.pd05.text).toContain('無理に連れてきたことも、悪かった')
-      expect(nodes.pd05.text).toContain('炭のすり替えなんて、してなかったな')
+      expect(nodes.pd05.text).not.toContain('すり替え')
       expect(nodes.pd05.text).toContain('これからも、うちで働いてくれ')
       expect(nodes.pd05.text).not.toContain('戻ってくれないか')
       expect(nodes.pd06.text).toContain('男の下で、働けるか')
     }
     const partial = getPostDeliveryNodes('PARTIAL', 'ep03')
     expect(partial.pd03.text).toContain('引きずってきて悪かった')
-    expect(partial.pd03.text).toContain('すり替えなんて、してなかったな')
+    expect(partial.pd03.text).not.toContain('すり替え')
     // pd05 の「誘いを断った」に先立ち、誘い自体が画面上にあること
     expect(partial.pd03.text).toContain('これからも、うちで働いてくれ')
     expect(partial.pd05.text).toContain('働き続ける誘いを、レオは黙って断った')
@@ -489,7 +496,7 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(getPostDeliveryNodes('DAMAGED', 'ep03').pd05.char).toBe('leo')
   })
 
-  it('指示語「その石炭／その炭」より前に、石炭が通常名詞で登場する', () => {
+  it('指示語「その石炭／その炭」より前に炭が文脈に入り、炭の変更は s07 で初めて語られる', () => {
     const sets: Array<Record<string, DialogueNode>> = [
       ep03Story,
       ...['PERFECT', 'GOOD', 'PARTIAL', 'DAMAGED'].map((g) => getPostDeliveryNodes(g, 'ep03')),
@@ -505,11 +512,23 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
       }
     }
     const joined = ordered.join('\n')
-    const firstPlain = joined.indexOf('石炭')
+    // ハンスは炭を原因候補にしない。炭はレオの仕事（炭運び）と主人公の燃料推論で文脈に入る
+    const firstCoalContext = joined.indexOf('炭運び')
+    const firstFuel = joined.indexOf('燃料')
     const firstSonoSekitan = joined.indexOf('その石炭')
     const firstSonoSumi = joined.indexOf('その炭')
-    expect(firstPlain).toBeGreaterThanOrEqual(0)
-    expect(firstSonoSekitan).toBeGreaterThan(firstPlain)
-    expect(firstSonoSumi).toBeGreaterThan(firstPlain)
+    expect(firstCoalContext).toBeGreaterThanOrEqual(0)
+    expect(firstFuel).toBeGreaterThan(firstCoalContext)
+    expect(firstSonoSekitan).toBeGreaterThan(firstFuel)
+    expect(firstSonoSumi).toBeGreaterThan(firstFuel)
+    // 炭を変えた事実は、主人公に問われた s07 でハンスが初めて無邪気に語る
+    const storyOrder = ['s01', 's02', 's02b', 's03', 's04', 's05', 's06', 's07', 's08']
+    const firstCoalChange = storyOrder.find((id) => ep03Story[id].text.includes('この春から使い始めた'))
+    expect(firstCoalChange).toBe('s07')
+    for (const id of ['s02', 's03', 's04']) {
+      expect(ep03Story[id].text).not.toContain('石炭')
+      expect(ep03Story[id].text).not.toContain('炭を変えた')
+      expect(ep03Story[id].text).not.toContain('仕入れ先')
+    }
   })
 })
