@@ -172,9 +172,9 @@ describe('EP03 本編会話の構成', () => {
     expect(visited[visited.length - 1].nextNodeId).toBeNull()
   })
 
-  it('立ち絵指定: s01 はハンス、s03 はレオ、実演の宣言はハンス', () => {
+  it('立ち絵指定: s01・s03 はハンス、実演の宣言はハンス', () => {
     expect(ep03Story.s01.char).toBe('hans')
-    expect(ep03Story.s03.char).toBe('leo')
+    expect(ep03Story.s03.char).toBe('hans')
     expect(ep03Story.s10.char).toBe('hans')
     expect(ep03Story.s10b.char).toBe('hans')
     expect(ep03Story.s11.char).toBe('hans')
@@ -218,7 +218,7 @@ describe('EP03 本編会話の構成', () => {
 describe('EP03 立ち絵の解決', () => {
   it('char 指定が最優先される', () => {
     expect(portraitTextureForNode(ep03Story.s01, 'char-leo')).toBe('char-hans')
-    expect(portraitTextureForNode(ep03Story.s03, 'char-hans')).toBe('char-leo')
+    expect(portraitTextureForNode(ep03Story.s03, 'char-leo')).toBe('char-hans')
   })
 
   it('ハンス／レオの発話では話者の立ち絵になり、地の文では維持される', () => {
@@ -249,11 +249,14 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s03.text).not.toContain('おれはレオ')
   })
 
-  it('レオの連行前提: ハンスが容疑者として無理やり連れてきたことが示される', () => {
+  it('レオの連行前提: クビ前で、ハンスが確かめるために無理に連れてきたことが示される', () => {
     expect(ep03Story.s01.text).toContain('連れて')
-    expect(ep03Story.s02.text).toContain('クビにした')
-    expect(ep03Story.s04.text).toContain('無理やり連れてきたんだ')
+    expect(ep03Story.s02.text).toContain('炭運びをしてるレオ')
+    expect(ep03Story.s03.speaker).toBe('hans')
+    expect(ep03Story.s03.text).toContain('クビにする前に')
+    expect(ep03Story.s03.text).toContain('無理に連れてきた')
     expect(ep03Story.s04.text).toContain('俺にも分からねえ')
+    expect(ep03Story.s02.text).not.toContain('クビにした')
   })
 
   it('s09 のレオは学院落ちのプライドで化学を嘲る（弧の起点）', () => {
@@ -261,11 +264,15 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s09.text).not.toContain('証明になるのか')
     expect(ep03Story.s09.text).toContain('混ぜて熱すると石になる')
     expect(ep03Story.s09.mood).toBe('angry')
-    // 「学院」の初出は s03（レオ自身の身の上）で、s09 より前
-    expect(ep03Story.s03.text).toContain('学院落ち')
+    // 「学院」の初出は s04（ハンスの噂話）で、s09 の「学院じゃ」より前
+    expect(ep03Story.s04.speaker).toBe('hans')
+    expect(ep03Story.s04.text).toContain('学院落ち')
     const order = ['s01', 's02', 's03', 's04', 's05', 's06', 's07', 's08', 's09']
     const firstGakuin = order.find((id) => ep03Story[id].text.includes('学院'))
-    expect(firstGakuin).toBe('s03')
+    expect(firstGakuin).toBe('s04')
+    // レオは s09 まで一言も喋らない（反抗は沈黙と姿勢）
+    const firstLeoSpeech = order.find((id) => ep03Story[id].speaker === 'leo')
+    expect(firstLeoSpeech).toBe('s09')
   })
 
   it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／判定=金槌で叩く）', () => {
@@ -394,11 +401,11 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s02.text).toContain('石炭')
   })
 
-  it('冒頭の流れ: レオは決めつけへの怒りで反抗し、証明は求めない', () => {
-    expect(ep03Story.s03.speaker).toBe('leo')
-    expect(ep03Story.s03.text).toContain('決めつけ')
-    expect(ep03Story.s03.text).toContain('何もしてねえ')
-    expect(ep03Story.s03.text).not.toContain('証明してくれ')
+  it('冒頭の流れ: ハンスが疑いと確信のなさを語り、レオは黙っている', () => {
+    expect(ep03Story.s03.speaker).toBe('hans')
+    expect(ep03Story.s03.text).toContain('疑ってる')
+    expect(ep03Story.s03.text).toContain('確信はない')
+    expect(ep03Story.s03.text).toContain('クビにする前に')
   })
 
   it('冒頭の流れ: ハンスが両方の頼みを引き受ける形で締める', () => {
@@ -416,18 +423,23 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s11.text).not.toContain('化合')
   })
 
-  it('謝罪と拒絶は連行前提（疑って引きずってきたことへの謝罪）', () => {
+  it('謝罪と拒絶は未クビ前提（戻る誘いではなく、働き続ける誘いを断る）', () => {
     for (const grade of ['PERFECT', 'GOOD']) {
       const nodes = getPostDeliveryNodes(grade, 'ep03')
-      expect(nodes.pd05.text).toContain('引きずってきて悪かった')
-      expect(nodes.pd06.text).toContain('引きずってきた男のところへ')
+      expect(nodes.pd05.text).toContain('無理に連れてきたことも、悪かった')
+      expect(nodes.pd05.text).toContain('これからも、うちで働いてくれ')
+      expect(nodes.pd05.text).not.toContain('戻ってくれないか')
+      expect(nodes.pd06.text).toContain('男の下で、働けるか')
     }
-    expect(getPostDeliveryNodes('PARTIAL', 'ep03').pd03.text).toContain('引きずってきて悪かった')
+    const partial = getPostDeliveryNodes('PARTIAL', 'ep03')
+    expect(partial.pd03.text).toContain('引きずってきて悪かった')
     // pd05 の「誘いを断った」に先立ち、誘い自体が画面上にあること
-    expect(getPostDeliveryNodes('PARTIAL', 'ep03').pd03.text).toContain('鍛冶場に戻ってくれないか')
+    expect(partial.pd03.text).toContain('これからも、うちで働いてくれ')
+    expect(partial.pd05.text).toContain('働き続ける誘いを、レオは黙って断った')
     const damaged = getPostDeliveryNodes('DAMAGED', 'ep03')
     expect(damaged.pd03.text).toContain('引きずってきて悪かった')
     expect(damaged.pd03.text).toContain('晴れちゃいない')
+    expect(damaged.pd03.text).toContain('もう雇えねえ')
   })
 
   it('小道具の根拠: 割れた刃・金床・金槌は登場時に示される', () => {
