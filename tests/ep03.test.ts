@@ -159,21 +159,22 @@ describe('EP03 レシピの来歴', () => {
 })
 
 describe('EP03 本編会話の構成', () => {
-  it('12ノードで、s01 から全ノードに到達して末尾で終了する', () => {
-    expect(Object.keys(ep03Story)).toHaveLength(12)
+  it('13ノードで、s01 から全ノードに到達して末尾で終了する', () => {
+    expect(Object.keys(ep03Story)).toHaveLength(13)
     const visited: DialogueNode[] = []
     let current: DialogueNode | undefined = ep03Story.s01
     while (current) {
       visited.push(current)
       current = current.nextNodeId ? ep03Story[current.nextNodeId] : undefined
     }
-    expect(visited).toHaveLength(12)
+    expect(visited).toHaveLength(13)
     expect(visited[visited.length - 1].id).toBe('s11')
     expect(visited[visited.length - 1].nextNodeId).toBeNull()
   })
 
-  it('立ち絵指定: s01・s03 はハンス、実演の宣言はハンス', () => {
+  it('立ち絵指定: s01・s03 はハンス、レオの名が出た s02b でレオの顔見せ、実演の宣言はハンス', () => {
     expect(ep03Story.s01.char).toBe('hans')
+    expect(ep03Story.s02b.char).toBe('leo')
     expect(ep03Story.s03.char).toBe('hans')
     expect(ep03Story.s10.char).toBe('hans')
     expect(ep03Story.s10b.char).toBe('hans')
@@ -218,6 +219,7 @@ describe('EP03 本編会話の構成', () => {
 describe('EP03 立ち絵の解決', () => {
   it('char 指定が最優先される', () => {
     expect(portraitTextureForNode(ep03Story.s01, 'char-leo')).toBe('char-hans')
+    expect(portraitTextureForNode(ep03Story.s02b, 'char-hans')).toBe('char-leo')
     expect(portraitTextureForNode(ep03Story.s03, 'char-leo')).toBe('char-hans')
   })
 
@@ -255,6 +257,8 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s03.speaker).toBe('hans')
     expect(ep03Story.s03.text).toContain('クビにする前に')
     expect(ep03Story.s03.text).toContain('無理に連れてきた')
+    // ハンスの疑いは炭のすり替え（差額の着服）という具体的なもの
+    expect(ep03Story.s03.text).toContain('すり替えて差額をくすねてる')
     expect(ep03Story.s04.text).toContain('俺にも分からねえ')
     expect(ep03Story.s02.text).not.toContain('クビにした')
   })
@@ -267,15 +271,23 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     // 「学院」の初出は s04（ハンスの噂話）で、s09 の「学院じゃ」より前
     expect(ep03Story.s04.speaker).toBe('hans')
     expect(ep03Story.s04.text).toContain('学院落ち')
-    const order = ['s01', 's02', 's03', 's04', 's05', 's06', 's07', 's08', 's09']
+    const order = ['s01', 's02', 's02b', 's03', 's04', 's05', 's06', 's07', 's08', 's09']
     const firstGakuin = order.find((id) => ep03Story[id].text.includes('学院'))
     expect(firstGakuin).toBe('s04')
-    // レオは s09 まで一言も喋らない（反抗は沈黙と姿勢）
-    const firstLeoSpeech = order.find((id) => ep03Story[id].speaker === 'leo')
-    expect(firstLeoSpeech).toBe('s09')
+    // レオの名が出た s02b で顔見せ（「……」）し、言葉のある初台詞は s09
+    expect(ep03Story.s02.nextNodeId).toBe('s02b')
+    expect(ep03Story.s02b.nextNodeId).toBe('s03')
+    expect(ep03Story.s02b.speaker).toBe('leo')
+    expect(ep03Story.s02b.text).toBe('「……」')
+    expect(ep03Story.s02b.char).toBe('leo')
+    const firstLeoWords = order.find(
+      (id) => ep03Story[id].speaker === 'leo' && /[ぁ-んァ-ヶ一-龠]/.test(ep03Story[id].text),
+    )
+    expect(firstLeoWords).toBe('s09')
   })
 
   it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／判定=金槌で叩く）', () => {
+    expect(ep03Story.s08.text).toContain('すり替えの話じゃない')
     expect(ep03Story.s08.text).toContain('鉄と硫黄はな、混ぜて熱すると、脆い黒石に変わる')
     expect(ep03Story.s08.text).toContain('あんたの刃の中で起きているのは、それだ')
     expect(ep03Story.s10b.text).toContain('二つの粉を並べた')
@@ -427,12 +439,14 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     for (const grade of ['PERFECT', 'GOOD']) {
       const nodes = getPostDeliveryNodes(grade, 'ep03')
       expect(nodes.pd05.text).toContain('無理に連れてきたことも、悪かった')
+      expect(nodes.pd05.text).toContain('炭のすり替えなんて、してなかったな')
       expect(nodes.pd05.text).toContain('これからも、うちで働いてくれ')
       expect(nodes.pd05.text).not.toContain('戻ってくれないか')
       expect(nodes.pd06.text).toContain('男の下で、働けるか')
     }
     const partial = getPostDeliveryNodes('PARTIAL', 'ep03')
     expect(partial.pd03.text).toContain('引きずってきて悪かった')
+    expect(partial.pd03.text).toContain('すり替えなんて、してなかったな')
     // pd05 の「誘いを断った」に先立ち、誘い自体が画面上にあること
     expect(partial.pd03.text).toContain('これからも、うちで働いてくれ')
     expect(partial.pd05.text).toContain('働き続ける誘いを、レオは黙って断った')
