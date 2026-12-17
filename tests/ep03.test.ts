@@ -239,24 +239,30 @@ describe('エピソードレジストリ (Ep.3)', () => {
 })
 
 describe('台詞の整合性（根拠のない言及をしない）', () => {
-  it('名前の根拠: s02 でハンスが名乗り、レオの名は s04 でハンスが口にする', () => {
+  it('名前の根拠: s02 でハンスが名乗り、レオの名も s02 でハンスが口にする', () => {
     expect(ep03Story.s02.text).toContain('俺は鍛冶職人のハンス')
-    expect(ep03Story.s03.text).not.toContain('おれはレオ')
+    expect(ep03Story.s02.text).toContain('レオ')
     expect(ep03Story.s01.text).not.toContain('レオ')
-    expect(ep03Story.s02.text).not.toContain('レオ')
-    expect(ep03Story.s03.text).not.toContain('レオ')
-    expect(ep03Story.s04.text).toContain('炭運びのレオ')
+    expect(ep03Story.s03.text).not.toContain('おれはレオ')
   })
 
-  it('レオの同行前提: 招かれずに付いてきたことと、雇い手がなくなる動機が示される', () => {
-    expect(ep03Story.s01.text).toContain('勝手に付いて')
-    expect(ep03Story.s03.text).toContain('雇ってくれねえ')
-    expect(ep03Story.s04.text).toContain('付いてくるなと言っても聞きやしねえ')
+  it('レオの連行前提: ハンスが容疑者として無理やり連れてきたことが示される', () => {
+    expect(ep03Story.s01.text).toContain('連れて')
+    expect(ep03Story.s02.text).toContain('クビにした')
+    expect(ep03Story.s04.text).toContain('無理やり連れてきたんだ')
+    expect(ep03Story.s04.text).toContain('俺にも分からねえ')
   })
 
-  it('s09 のレオは嘲らず、証明が説得力を持つかへの不安を口にする', () => {
-    expect(ep03Story.s09.text).toContain('証明になるのか')
-    expect(ep03Story.s09.text).not.toContain('魔術の真似事')
+  it('s09 のレオは学院落ちのプライドで化学を嘲る（弧の起点）', () => {
+    expect(ep03Story.s09.text).toContain('魔術の真似事')
+    expect(ep03Story.s09.text).not.toContain('証明になるのか')
+    expect(ep03Story.s09.text).toContain('混ぜて熱すると石になる')
+    expect(ep03Story.s09.mood).toBe('angry')
+    // 「学院」の初出は s03（レオ自身の身の上）で、s09 より前
+    expect(ep03Story.s03.text).toContain('学院落ち')
+    const order = ['s01', 's02', 's03', 's04', 's05', 's06', 's07', 's08', 's09']
+    const firstGakuin = order.find((id) => ep03Story[id].text.includes('学院'))
+    expect(firstGakuin).toBe('s03')
   })
 
   it('「くっつく」「一つになる」は使わない（化合=混ぜて熱すると別のものになる／判定=金槌で叩く）', () => {
@@ -383,15 +389,16 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s02.text).toContain('石炭')
   })
 
-  it('冒頭の流れ: レオは自分から割り込み、不満（クビ）と証明要求を言う', () => {
+  it('冒頭の流れ: レオは決めつけへの怒りで反抗し、証明は求めない', () => {
     expect(ep03Story.s03.speaker).toBe('leo')
-    expect(ep03Story.s03.text).toContain('クビになった')
-    expect(ep03Story.s03.text).toContain('証明してくれ')
+    expect(ep03Story.s03.text).toContain('決めつけ')
+    expect(ep03Story.s03.text).toContain('何もしてねえ')
+    expect(ep03Story.s03.text).not.toContain('証明してくれ')
   })
 
   it('冒頭の流れ: ハンスが両方の頼みを引き受ける形で締める', () => {
     expect(ep03Story.s04.speaker).toBe('hans')
-    expect(ep03Story.s04.text).toContain('刃が直りゃそれでいい')
+    expect(ep03Story.s04.text).toContain('はっきりさせてくれ')
     expect(ep03Story.s04.text).toContain('晴らしてやってくれ')
   })
 
@@ -402,6 +409,18 @@ describe('台詞の整合性（根拠のない言及をしない）', () => {
     expect(ep03Story.s11.text).toContain('金槌で叩いてみてくれ')
     // 対人セリフでは専門用語「化合」を使わない（言い換えルール）
     expect(ep03Story.s11.text).not.toContain('化合')
+  })
+
+  it('謝罪と拒絶は連行前提（疑って引きずってきたことへの謝罪）', () => {
+    for (const grade of ['PERFECT', 'GOOD']) {
+      const nodes = getPostDeliveryNodes(grade, 'ep03')
+      expect(nodes.pd05.text).toContain('引きずってきて悪かった')
+      expect(nodes.pd06.text).toContain('引きずってきた男のところへ')
+    }
+    expect(getPostDeliveryNodes('PARTIAL', 'ep03').pd03.text).toContain('引きずってきて悪かった')
+    const damaged = getPostDeliveryNodes('DAMAGED', 'ep03')
+    expect(damaged.pd03.text).toContain('引きずってきて悪かった')
+    expect(damaged.pd03.text).toContain('晴れちゃいない')
   })
 
   it('指示語「その石炭／その炭」より前に、石炭が通常名詞で登場する', () => {
