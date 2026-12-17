@@ -6970,8 +6970,7 @@ Fe₃O₄とFeCl₂の複合構造。
 硫黄はどこから来た？ 彼の使う燃料か、鉄そのものか。`,mood:"analytical",nextNodeId:"s06"},s06:{id:"s06",speaker:"錬金術師",speakerName:"（錬金術師）",text:`呪いじゃない。あんたの刃は、中から石みたいに変わってる。
 ……その石炭、どこから買ってる？`,mood:"analytical",nextNodeId:"s07"},s07:{id:"s07",speaker:"hans",speakerName:"ハンス",text:"「山向こうの炭だ。安くて火持ちがいいと聞いて、この春から使い始めた」",mood:"neutral",nextNodeId:"s08"},s08:{id:"s08",speaker:"錬金術師",speakerName:"（錬金術師）",text:`その炭、硫黄を多く含んでるんだろう。
 鉄と硫黄はな、混ぜて熱すると、脆い黒石に変わる。
-あんたの刃の中で起きているのは、それだ`,mood:"analytical",nextNodeId:"s09"},s09:{id:"s09",speaker:"leo",speakerName:"レオ",text:`「はっ、混ぜて熱すると石になる？
-魔術の真似事も大概にしろよ」`,mood:"tense",nextNodeId:"s10"},s10:{id:"s10",speaker:"錬金術師",speakerName:"（錬金術師）",text:"……口で言っても分からんだろう。ハンス、見ていてくれ",mood:"neutral",nextNodeId:"s10b"},s10b:{id:"s10b",speaker:"narrator",speakerName:"——",text:"鉄粉と硫黄を混ぜ合わせる。灰色の、さらさらした粉になった。",mood:"neutral",nextNodeId:"s11"},s11:{id:"s11",speaker:"錬金術師",speakerName:"（錬金術師）",text:`では、この粉を熱する。本当に別のものになれば、粉のままではいないはずだ。
+あんたの刃の中で起きているのは、それだ`,mood:"analytical",nextNodeId:"s09"},s09:{id:"s09",speaker:"leo",speakerName:"レオ",text:"「……粉を混ぜて熱するだけで、証明になるのか」",mood:"tense",nextNodeId:"s10"},s10:{id:"s10",speaker:"錬金術師",speakerName:"（錬金術師）",text:"……口で言っても分からんだろう。ハンス、見ていてくれ",mood:"neutral",nextNodeId:"s10b"},s10b:{id:"s10b",speaker:"narrator",speakerName:"——",text:"鉄粉と硫黄を混ぜ合わせる。灰色の、さらさらした粉になった。",mood:"neutral",nextNodeId:"s11"},s11:{id:"s11",speaker:"錬金術師",speakerName:"（錬金術師）",text:`では、この粉を熱する。本当に別のものになれば、粉のままではいないはずだ。
 冷めたら、あんたの金槌で叩いてみてくれ`,mood:"neutral",nextNodeId:null}},Li={PERFECT:{pd01:{id:"pd01",speaker:"nara",speakerName:"ナーラ",text:`布を受け取ったナーラは、しばらく言葉を失っていた。
 
 震える手で、布を光にかざす。
